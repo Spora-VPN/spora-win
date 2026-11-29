@@ -218,12 +218,18 @@ or `release.sh` refuses); it is stamped into both exes' version resources, the i
 and its Add/Remove Programs entry, and the service log's first line
 (`spora-wincore <version> (release, core <version> <commit>)`).
 `./scripts/release.sh` is the release ceremony, the counterpart of
-spora-android's: it refuses unless `../spora` sits exactly at the ref in
-`.github/core-ref`, confirms the version, builds with `--locked` into
-`~/winshare/spora-<version>-setup.exe`, verifies the version stamp, and on
-clean trees offers an annotated `v<version>` tag recording the core commit,
-toolchain and installer SHA-256. Then `wt install <that file>` on the test
-laptop, and upload through the website admin. No code signing yet.
+spora-android's. It checks that `../spora` sits exactly at the ref in
+`.github/core-ref`, confirms the version, and builds with `--locked --sign`.
+The signed build uses Jsign with Certum's PKCS#11 module on the release host
+(see [Signed releases](README.md#signed-releases)) and reads the signing
+configuration from a Git-ignored `.env`. It signs copies of both
+Spora executables before packaging, the uninstaller during NSIS compilation,
+and the installer afterward. It writes `spora-<version>-setup.exe` to
+`SPORA_RELEASE_DIR` (default `~/winshare`) only once the signatures, timestamps
+and version stamps pass verification.
+On clean trees the script offers an annotated `v<version>` tag recording the
+core commit, toolchain and signed installer SHA-256. Then `wt install <that
+file>` on the test laptop, and upload through the website admin.
 
 ## Testing on the Windows box
 

@@ -30,6 +30,30 @@ This needs the mingw toolchain (`x86_64-w64-mingw32-windres`), NSIS (`makensis`)
 
 A build on Windows uses Spora's production API unless the service's environment sets `SPORA_API`, for example to `http://127.0.0.1:9` (answers nothing).
 
+## Signed releases
+
+`./scripts/release.sh` signs the UI, service, NSIS uninstaller and completed installer on the Linux release host. Each signature must match the configured Certum certificate and have a verified RFC 3161 timestamp before the installer is written to the release directory. The release tag records the SHA-256 of that signed installer. For a signed build outside the release ceremony, use `./build-winui.sh --sign --out spora-setup.exe`.
+
+Install Java with PKCS#11 support, OpenSSL, `osslsigncode`, NSIS 3.08 or newer, and the Jsign CLI JAR. Install Certum's SimplySign Desktop for Linux and log in with the mobile app before signing. The signing key stays on the virtual card. [SimplySign Desktop downloads](https://support.certum.eu/en/software/procertum-smartsign/) · [Jsign downloads](https://ebourg.github.io/jsign/#files)
+
+On the release host, copy [`.env.example`](.env.example) to `.env` in the root of this checkout and set `SPORA_CERTUM_ALIAS`. The template uses the paths below `~/.config/spora-signing`. Adjust them if you stored the signing files elsewhere. `.env` is Git-ignored and uses Bash assignment syntax. When `.env` is absent, signed builds can use exported variables instead.
+
+- `SPORA_RELEASE_DIR` sets where `release.sh` writes `spora-<version>-setup.exe`. It defaults to `~/winshare`. Relative paths are resolved from the checkout root.
+- `SPORA_CERTUM_JSIGN_JAR` points to the Jsign CLI JAR by absolute path.
+- `SPORA_CERTUM_PKCS11_CONFIG` points to an absolute path to a SunPKCS11 configuration file. Set `library` to the absolute path of the `SimplySignPKCS_64-*.so` installed by SimplySign Desktop. `slotListIndex` selects the virtual card.
+- `SPORA_CERTUM_ALIAS` is the private-key alias on that card. List entries with `keytool -list -keystore NONE -storetype PKCS11 -addprovider SunPKCS11 -providerarg "$SPORA_CERTUM_PKCS11_CONFIG"`.
+- `SPORA_CERTUM_CERT_CHAIN` points to an absolute path to a PEM file with your public code-signing certificate first, followed by its issuing intermediate certificates. `osslsigncode` uses the host's trusted CA bundle for the signing and timestamp chains.
+
+A SunPKCS11 configuration for the first virtual card looks like this.
+
+```properties
+name = SimplySign
+library = /absolute/path/to/SimplySignPKCS_64-MS-1.0.20.so
+slotListIndex = 0
+```
+
+With SimplySign Desktop signed in, run `./scripts/release.sh` from the checkout. Enter the card PIN when prompted. For a PIN-less card, enter any nonempty placeholder as required by the PKCS#11 client. You can also supply `SPORA_CERTUM_PIN` in the environment to skip the PIN prompt. The signing tools need access to Certum for the signing session and timestamp requests. [Certum signing guide](https://files.certum.eu/documents/manual_en/CS-Code_Signing_in_the_Cloud_Signtool_jarsigner_signing.pdf)
+
 ## Uninstalling
 
 The uninstaller asks whether to delete Spora's data as well: the device identity and settings, the saved connections, the connection logs of your shares, and the diagnostic logs and records, for every Windows user of the computer. Upgrading never touches that data. A silent uninstall (`/S`) keeps it; add `/DELETEDATA` to delete it too:

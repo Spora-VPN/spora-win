@@ -10,6 +10,7 @@
 ;   VERSION     - release version (the workspace version, e.g. 0.2.1)
 ;   VERSION_NUMERIC - the same as four numeric fields (0.2.1.0) for
 ;                 the installer's own version resource
+;   SIGN_UNINSTALLER - sign the generated uninstaller during packaging
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -22,6 +23,10 @@ OutFile "${OUTFILE_PATH}"
 InstallDir "$PROGRAMFILES64\Spora"
 InstallDirRegKey HKLM "Software\Spora" "InstallDir"
 RequestExecutionLevel admin
+
+!ifdef SIGN_UNINSTALLER
+    !uninstfinalize 'bash ../scripts/sign-windows.sh "%1"' = 0
+!endif
 
 !ifndef VERSION
     !error "VERSION must be defined (build with build-winui.sh)"

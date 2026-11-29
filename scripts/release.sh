@@ -4,21 +4,20 @@
 #
 #   ./scripts/release.sh
 #
-# The build is reproducible from the tag it offers:
+# The tag identifies the source used for the build:
 #   1. the sibling core checkout (../spora — where spora-wincore's path
 #      dependencies point) must sit exactly at the ref pinned in
 #      .github/core-ref, the ref CI builds against;
 #   2. shows the workspace version (Cargo.toml) and asks for confirmation;
 #   3. builds via build-winui.sh with --locked (exactly the committed
-#      Cargo.lock) into ~/winshare/spora-<version>-setup.exe, then checks
-#      that both executables and the installer carry that version;
+#      Cargo.lock) and --sign using the local .env settings, publishing
+#      spora-<version>-setup.exe to the configured release directory after
+#      the signatures and version stamps pass verification;
 #   4. on clean trees, offers an annotated v<version> tag recording the core
 #      commit, the toolchain and the installer's SHA-256.
-#
-# No code signing yet: the installer and executables are unsigned, so
-# SmartScreen warns on first run.
 
 set -euo pipefail
+export -n SPORA_CERTUM_PIN
 cd "$(dirname "$0")/.."
 
 CORE_DIR=../spora
@@ -51,7 +50,7 @@ fi
 echo "core: $CORE_PROVENANCE"
 
 if [ -n "$(git status --porcelain)" ]; then
-  echo "warning: working tree is not clean — this build will not be reproducible from a commit:"
+  echo "warning: working tree is not clean — this build includes uncommitted changes:"
   git status --short | head -10
   echo
 fi
@@ -81,22 +80,21 @@ case "$answer" in
   *) echo "aborted — edit [workspace.package] version in Cargo.toml and re-run"; exit 1 ;;
 esac
 
-OUT="$HOME/winshare/spora-$VERSION-setup.exe"
-./build-winui.sh --locked --out "$OUT"
-
-# Both executables are x86-64; the installer is NSIS's own 32-bit stub.
-for exe in spora-winui spora-wincore; do
-  file -b "target/$TARGET/release/$exe.exe" | grep -q 'PE32+ executable.*x86-64' \
-    || die "$exe.exe is not an x86-64 Windows executable"
-done
-file -b "$OUT" | grep -q 'Nullsoft Installer' || die "$OUT is not an NSIS installer"
-# Every shipped PE file must carry the version as its ProductVersion (the
-# VS_VERSIONINFO strings are UTF-16LE, hence strings -el).
-for pe in "target/$TARGET/release/spora-winui.exe" "target/$TARGET/release/spora-wincore.exe" "$OUT"; do
-  strings -el "$pe" | grep -xF -A1 ProductVersion | grep -qxF "$VERSION" \
-    || die "$pe does not carry version $VERSION"
-done
-echo "version stamp verified: $VERSION"
+# Read the output directory without importing signing settings into this shell.
+RELEASE_DIR=$(
+  if [ -f .env ]; then
+    source ./.env >&2 || exit
+  fi
+  printf '%s' "${SPORA_RELEASE_DIR:-$HOME/winshare}"
+)
+case "$RELEASE_DIR" in
+  /*) ;;
+  *) RELEASE_DIR="$PWD/$RELEASE_DIR" ;;
+esac
+OUT="$RELEASE_DIR/spora-$VERSION-setup.exe"
+export SPORA_CERTUM_PIN
+./build-winui.sh --locked --sign --out "$OUT"
+unset SPORA_CERTUM_PIN
 
 SHA256=$(sha256sum "$OUT" | cut -d' ' -f1)
 echo
@@ -131,5 +129,5 @@ fi
 
 echo
 echo "next:  install it on the test laptop and sanity-check (share, connect, a spora: link):"
-echo "         tools/wintest/wt install $OUT"
+printf '         tools/wintest/wt install %q\n' "$OUT"
 echo "       then upload via the website admin (Windows, app)."
