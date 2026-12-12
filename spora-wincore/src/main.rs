@@ -6,6 +6,7 @@ mod relays;
 mod secret;
 mod service;
 mod session;
+mod updates;
 mod users;
 #[cfg(windows)]
 mod winsvc;

@@ -33,6 +33,13 @@ service Spora {
   // days), streamed in chunks for the UI to save where the user can reach it.
   rpc ExportBugReport (ExportBugReportRequest) returns (stream BugReportChunk);
 
+  // The update check (per user, on by default): the newest version of the
+  // app the website offers, asked from the API without the device's
+  // identity. Asking for the status starts a check when one is due (at most
+  // twice a day); its answer comes with a later status.
+  rpc GetUpdate (GetUpdateRequest) returns (UpdateStatus);
+  rpc SetUpdateCheck (SetUpdateCheckRequest) returns (UpdateStatus);
+
   rpc Shutdown (ShutdownRequest) returns (ShutdownResponse);
 }
 
@@ -245,6 +252,31 @@ message AcknowledgeTelemetryNoticeRequest {}
 
 message ExportBugReportRequest {
   string note = 1;
+}
+
+// --- Updates ---
+
+message GetUpdateRequest {}
+
+message SetUpdateCheckRequest {
+  bool enabled = 1;
+}
+
+message UpdateStatus {
+  bool check_enabled = 1;
+  // This version (the service's, which the installer put there with the UI).
+  string current_version = 2;
+  // The newest version the API named; empty before any answer, or when it
+  // names none.
+  string latest_version = 3;
+  // latest_version is a later release than current_version.
+  bool update_available = 4;
+  // A check is under way.
+  bool checking = 5;
+  // When the API last answered; 0 = never.
+  uint64 last_check_unix_ms = 6;
+  // Why the last check failed; empty after one that answered.
+  string last_error = 7;
 }
 
 message BugReportChunk {

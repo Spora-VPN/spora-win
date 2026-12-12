@@ -138,6 +138,42 @@ fn current_telemetry(backend: &Backend) -> TelemetryStatus {
     }
 }
 
+fn update_status(backend: &Backend) -> UpdateStatus {
+    let s = backend.updates.status();
+    UpdateStatus {
+        check_enabled: s.check_enabled,
+        current_version: s.current,
+        latest_version: s.latest.unwrap_or_default(),
+        update_available: s.available,
+        checking: s.checking,
+        last_check_unix_ms: s.last_check_ms,
+        last_error: s.last_error,
+    }
+}
+
+/// Ask the API for the newest version if a check is due, on a thread of its
+/// own (a blocking request, which must not hold up the runtime's shutdown).
+fn start_update_check(backend: &Arc<Backend>) {
+    if !backend.updates.begin() {
+        return;
+    }
+    let b = backend.clone();
+    let spawned = std::thread::Builder::new()
+        .name("spora-update-check".into())
+        .spawn(move || {
+            let r = crate::updates::check(
+                &crate::backend::configured_api_bases(),
+                &crate::backend::app_version(),
+            );
+            b.updates.finish(r);
+        });
+    if let Err(e) = spawned {
+        backend
+            .updates
+            .finish(Err(format!("cannot start the check: {e}")));
+    }
+}
+
 fn telemetry_status(s: spora_service::TelemetryStatus) -> TelemetryStatus {
     TelemetryStatus {
         available: true,
@@ -877,6 +913,31 @@ impl Spora for SporaService {
             }
         }
         Ok(Response::new(current_telemetry(&backend)))
+    }
+
+    async fn get_update(
+        &self,
+        request: Request<GetUpdateRequest>,
+    ) -> Result<Response<UpdateStatus>, Status> {
+        let backend = self.users.enter(&request).await?;
+        start_update_check(&backend);
+        Ok(Response::new(update_status(&backend)))
+    }
+
+    async fn set_update_check(
+        &self,
+        request: Request<SetUpdateCheckRequest>,
+    ) -> Result<Response<UpdateStatus>, Status> {
+        let backend = self.users.enter(&request).await?;
+        let on = request.into_inner().enabled;
+        let b = backend.clone();
+        let _ = tokio::task::spawn_blocking(move || b.updates.set_check(on)).await;
+        info!(
+            "updates: checking for a newer version switched {}",
+            if on { "on" } else { "off" }
+        );
+        start_update_check(&backend);
+        Ok(Response::new(update_status(&backend)))
     }
 
     async fn export_bug_report(

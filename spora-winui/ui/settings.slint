@@ -1,8 +1,9 @@
-// Settings, in the detail pane (opened from the sidebar's foot): two
+// Settings, in the detail pane (opened from the sidebar's foot): three
 // sections, each its own tab — Relays (the relays new links are made with:
-// Spora's and the user's own) and Telemetry (the upload switch, what it
-// sends and why, and a diagnostic report to send by hand). Built in the
-// window's own vocabulary: breadcrumb, a title-sized tab strip, cards.
+// Spora's and the user's own), Telemetry (the upload switch, what it sends
+// and why, and a diagnostic report to send by hand) and Updates (the check
+// for a newer version, and where to get it). Built in the window's own
+// vocabulary: breadcrumb, a title-sized tab strip, cards.
 
 import { Theme, OwnRelayItem } from "theme.slint";
 import { MicroLabel, BodyText, BodySmText, DataText, SporaToggle, MicroButton, Card, InfoRow,
@@ -301,8 +302,65 @@ component TelemetryPage inherits VerticalLayout {
     }
 }
 
+component UpdatesPage inherits VerticalLayout {
+    in property <bool> on;
+    in property <bool> busy;
+    in property <string> current;
+    in property <string> latest;
+    in property <string> last-check;
+    in property <bool> available;
+    in property <string> status-shape;
+    in property <string> status-text;
+    callback set-on(bool);
+    callback download();
+    alignment: start;
+    spacing: 0;
+
+    BodyText {
+        text: "Spora checks with us twice a day whether a newer version is out, and tells you here and at the foot of the sidebar. The check carries no device ID: we see the address it comes from and this version's number, as with any request to us.";
+    }
+    VerticalLayout {
+        padding-top: 8px;
+        BodyText {
+            text: "Spora doesn't install updates itself yet: download the new version and run it. Other Windows users on this PC have a setting of their own.";
+        }
+    }
+    VerticalLayout {
+        padding-top: 18px;
+        Card {
+            VerticalLayout {
+                ToggleRow {
+                    on: root.on;
+                    enabled: !root.busy;
+                    title: "Check for updates";
+                    toggled(v) => { root.set-on(v); }
+                }
+            }
+        }
+    }
+    if root.status-text != "" : VerticalLayout {
+        padding-top: 10px;
+        StatusNote { shape: root.status-shape; text: root.status-text; }
+    }
+    if root.available : HorizontalLayout {
+        padding-top: 8px;
+        alignment: start;
+        MicroButton { text: "DOWNLOAD " + root.latest + " →"; clicked => { root.download(); } }
+    }
+    VerticalLayout {
+        padding-top: 18px;
+        Card {
+            VerticalLayout {
+                InfoRow { label: "THIS VERSION"; value: root.current; divider: root.latest != "" || root.last-check != ""; }
+                if root.latest != "" : InfoRow { label: "NEWEST VERSION"; value: root.latest; divider: root.last-check != ""; }
+                if root.last-check != "" : InfoRow { label: "LAST CHECKED"; value: root.last-check; divider: false; }
+            }
+        }
+    }
+}
+
 export component SettingsPane inherits VerticalLayout {
-    in-out property <string> tab: "relays";   // "relays" | "telemetry"
+    in-out property <string> tab: "relays";   // "relays" | "telemetry" | "updates"
     // Relays
     in property <bool> use-spora;
     in property <bool> relays-available;
@@ -319,6 +377,15 @@ export component SettingsPane inherits VerticalLayout {
     in property <string> last-upload;
     in property <string> report-state;
     in property <string> report-text;
+    // Updates
+    in property <bool> update-check-on;
+    in property <bool> update-busy;
+    in property <string> current-version;
+    in property <string> latest-version;
+    in property <string> last-check;
+    in property <bool> update-available;
+    in property <string> update-shape;
+    in property <string> update-text;
 
     callback tab-changed(string);
     callback set-use-spora(bool);
@@ -329,6 +396,8 @@ export component SettingsPane inherits VerticalLayout {
     callback copy(string);
     callback save-report();
     callback show-report();
+    callback set-update-check(bool);
+    callback download-update();
 
     spacing: 0;
 
@@ -338,7 +407,7 @@ export component SettingsPane inherits VerticalLayout {
         padding-top: 20px;
         spacing: 0;
         MicroLabel {
-            text: "SETTINGS / " + (root.tab == "relays" ? "RELAYS" : "TELEMETRY");
+            text: "SETTINGS / " + (root.tab == "relays" ? "RELAYS" : root.tab == "telemetry" ? "TELEMETRY" : "UPDATES");
             height: 14px;
         }
         HorizontalLayout {
@@ -347,6 +416,7 @@ export component SettingsPane inherits VerticalLayout {
             alignment: start;
             Tab { text: "Relays"; selected: root.tab == "relays"; clicked => { root.tab = "relays"; root.tab-changed("relays"); } }
             Tab { text: "Telemetry"; selected: root.tab == "telemetry"; clicked => { root.tab = "telemetry"; root.tab-changed("telemetry"); } }
+            Tab { text: "Updates"; selected: root.tab == "updates"; clicked => { root.tab = "updates"; root.tab-changed("updates"); } }
         }
         Rectangle { height: 1px; background: Theme.border-divider; }
     }
@@ -387,6 +457,18 @@ export component SettingsPane inherits VerticalLayout {
                 copy(t) => { root.copy(t); }
                 save-report => { root.save-report(); }
                 show-report => { root.show-report(); }
+            }
+            if root.tab == "updates" : UpdatesPage {
+                on: root.update-check-on;
+                busy: root.update-busy;
+                current: root.current-version;
+                latest: root.latest-version;
+                last-check: root.last-check;
+                available: root.update-available;
+                status-shape: root.update-shape;
+                status-text: root.update-text;
+                set-on(v) => { root.set-update-check(v); }
+                download => { root.download-update(); }
             }
         }
     }

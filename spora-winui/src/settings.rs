@@ -1,10 +1,11 @@
 //! Settings: the relays new links are made with (Spora's and the user's
-//! own) and the telemetry upload switch, both kept by the service for the
-//! Windows user (like the device identity they belong to). This module
-//! holds what the service last said, turns it into what the Settings pane
-//! shows, polls it while the pane is open, and handles the pane's actions —
-//! plus the force notice (the account requires telemetry) and saving a
-//! diagnostic report where the user can reach it.
+//! own), the telemetry upload switch and the update check, all kept by the
+//! service for the Windows user (like the device identity they belong to).
+//! This module holds what the service last said, turns it into what the
+//! Settings pane shows, polls it while the pane is open, and handles the
+//! pane's actions — plus the force notice (the account requires telemetry),
+//! the sidebar's update line and saving a diagnostic report where the user
+//! can reach it.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -21,6 +22,10 @@ pub const LINK_RESET: &str =
 
 const SUPPORT_MAIL: &str = "support@spora.to";
 
+/// Where a newer version is to be had: the website's download page, in the
+/// browser's language.
+const DOWNLOAD_URL: &str = "https://spora.to/download/";
+
 /// While the pane is open its status (relay access renewing, the last
 /// upload) is re-read at this pace; otherwise only now and then, for the
 /// force notice.
@@ -33,12 +38,17 @@ const POLL_REFUSED: Duration = Duration::from_secs(10);
 pub struct SettingsState {
     pub relays: Option<RelaySettings>,
     pub telemetry: Option<TelemetryStatus>,
-    /// The Relays tab is the one showing (else Telemetry).
-    pub telemetry_tab: bool,
+    pub update: Option<UpdateStatus>,
+    /// The Relays tab is the one showing.
+    pub relays_tab: bool,
     /// A switch change is on its way to the service.
     pub telemetry_busy: bool,
     /// The last switch change failed (not for the account's requirement).
     pub switch_failed: bool,
+    /// An update-check switch change is on its way to the service.
+    pub update_busy: bool,
+    /// The last update-check switch change failed.
+    pub update_switch_failed: bool,
     /// One fetch of Spora's relays per visit, when they were never fetched.
     pub fetch_asked: bool,
     /// The force notice was shown this session for a pending requirement.
@@ -203,6 +213,32 @@ pub fn push(app: &AppWindow, s: &mut AppState) {
         _ => String::new(),
     };
     app.set_last_upload(last_upload.into());
+
+    let u = st.update.as_ref();
+    app.set_update_check_on(u.is_none_or(|u| u.check_enabled));
+    app.set_update_busy(st.update_busy);
+    app.set_current_version(
+        u.map(|u| u.current_version.clone())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+            .into(),
+    );
+    app.set_latest_version(
+        u.map(|u| u.latest_version.clone())
+            .unwrap_or_default()
+            .into(),
+    );
+    app.set_update_available(u.is_some_and(|u| u.update_available));
+    app.set_last_check(
+        u.filter(|u| u.last_check_unix_ms > 0)
+            .map(|u| fmt_datetime((u.last_check_unix_ms / 1000) as i64))
+            .unwrap_or_default()
+            .into(),
+    );
+    let (shape, text) = update_note(u, st.update_switch_failed);
+    app.set_update_shape(shape.into());
+    app.set_update_text(text.into());
+    app.set_update_label(update_label(u).into());
     app.set_report_state(
         match st.report.state {
             ReportState::None => "",
@@ -224,17 +260,73 @@ pub fn push(app: &AppWindow, s: &mut AppState) {
     }
 }
 
+/// The status line under "Check for updates".
+fn update_note(u: Option<&UpdateStatus>, switch_failed: bool) -> (&'static str, String) {
+    if switch_failed {
+        return ("error", "Couldn't change the setting. Try again.".into());
+    }
+    let Some(u) = u else {
+        return ("", String::new());
+    };
+    if !u.check_enabled {
+        return ("", String::new());
+    }
+    if u.update_available {
+        return (
+            "pending",
+            format!(
+                "Spora {} is out. Download it and run the installer: your links and settings stay as they are.",
+                u.latest_version
+            ),
+        );
+    }
+    if u.checking {
+        return ("pending", "Checking…".into());
+    }
+    if !u.last_error.is_empty() {
+        return if u.last_check_unix_ms == 0 {
+            (
+                "error",
+                "Couldn't reach Spora to check. Spora will try again.".into(),
+            )
+        } else {
+            (
+                "pending",
+                "The last check didn't go through. Spora will try again.".into(),
+            )
+        };
+    }
+    if u.last_check_unix_ms > 0 && !u.latest_version.is_empty() {
+        return ("active", "Spora is up to date.".into());
+    }
+    ("", String::new())
+}
+
+/// The sidebar's line above Settings, while a newer version is out.
+fn update_label(u: Option<&UpdateStatus>) -> String {
+    match u {
+        Some(u) if u.check_enabled && u.update_available => {
+            format!("Update to {}", u.latest_version)
+        }
+        _ => String::new(),
+    }
+}
+
 /// The agreed wording, for when the service has not said it yet.
 const REQUIRED_NOTICE: &str = "Your account requires that telemetry is enabled (most likely because you've signed up to a promotion). You can keep it enabled, sign in to a different account, or contact support.";
 
 /// Re-read the settings from the service: every [`POLL_OPEN`] while the pane
-/// is open, every [`POLL_IDLE`] otherwise (the force notice can arrive any
-/// time), and at once when poked.
+/// is open or an update check is under way, every [`POLL_IDLE`] otherwise
+/// (the force notice and a newer version can arrive any time), and at once
+/// when poked.
 pub async fn poll(ctx: Ctx) {
     loop {
         let Some(grpc) = ctx.client() else { return };
         let relays = grpc.relay_settings().await;
         let telemetry = grpc.telemetry().await;
+        // Asking starts a check when one is due; its answer comes with a
+        // later poll.
+        let update = grpc.update().await;
         let refused = grpc.refused();
         let (open, fetch) = {
             let mut s = ctx.lock();
@@ -262,18 +354,22 @@ pub async fn poll(ctx: Ctx) {
                 }
                 s.settings.telemetry = Some(t);
             }
+            if let Ok(u) = update {
+                s.settings.update = Some(u);
+            }
             let open = s.pane == Pane::Settings;
             // Spora's relays on and never fetched (a fresh install, or the
             // API was never reachable): fetch now, so the status says
             // whether they can be reached before the user makes a link.
             let fetch = open
-                && !s.settings.telemetry_tab
+                && s.settings.relays_tab
                 && !s.settings.fetch_asked
                 && s.settings.relays.as_ref().is_some_and(never_fetched);
             if fetch {
                 s.settings.fetch_asked = true;
             }
-            (open, fetch)
+            let checking = s.settings.update.as_ref().is_some_and(|u| u.checking);
+            (open || checking, fetch)
         };
         ctx.refresh();
         if fetch {
@@ -307,9 +403,10 @@ pub fn open(ctx: &Ctx, app: &AppWindow, tab: Option<&str>) {
     let mut s = ctx.lock();
     s.creating = None; // navigating away ends the handoff, not the share
     s.pane = Pane::Settings;
-    s.settings.telemetry_tab = app.get_settings_tab() == "telemetry";
+    s.settings.relays_tab = app.get_settings_tab() == "relays";
     s.settings.fetch_asked = false;
     s.settings.switch_failed = false;
+    s.settings.update_switch_failed = false;
     drop(s);
     ctx.poke.notify_one();
     render(ctx);
@@ -355,8 +452,9 @@ pub fn wire(ctx: &Ctx, app: &AppWindow) {
         let ctx = ctx.clone();
         app.on_settings_tab_changed(move |tab| {
             let mut s = ctx.lock();
-            s.settings.telemetry_tab = tab == "telemetry";
+            s.settings.relays_tab = tab == "relays";
             s.settings.switch_failed = false;
+            s.settings.update_switch_failed = false;
             drop(s);
             ctx.poke.notify_one();
         });
@@ -466,6 +564,20 @@ pub fn wire(ctx: &Ctx, app: &AppWindow) {
     }
     {
         let ctx = ctx.clone();
+        app.on_set_update_check(move |on| set_update_check(&ctx, on));
+    }
+    app.on_download_update(|| open_url(DOWNLOAD_URL));
+    {
+        let ctx = ctx.clone();
+        let weak = app.as_weak();
+        app.on_open_update(move || {
+            if let Some(app) = weak.upgrade() {
+                open(&ctx, &app, Some("updates"));
+            }
+        });
+    }
+    {
+        let ctx = ctx.clone();
         app.on_save_report(move || save_report(&ctx));
     }
     {
@@ -548,6 +660,46 @@ fn set_telemetry(ctx: &Ctx, on: bool) {
             }
         }
         drop(s);
+        ctx.refresh();
+    });
+}
+
+fn set_update_check(ctx: &Ctx, on: bool) {
+    let mut s = ctx.lock();
+    if s.settings.update_busy {
+        return; // a double click landing before the answer
+    }
+    s.settings.update_switch_failed = false;
+    if s.demo {
+        if let Some(u) = s.settings.update.as_mut() {
+            u.check_enabled = on;
+            if !on {
+                u.latest_version.clear();
+                u.update_available = false;
+                u.last_check_unix_ms = 0;
+            }
+        }
+        drop(s);
+        render(ctx);
+        return;
+    }
+    s.settings.update_busy = true;
+    drop(s);
+    render(ctx);
+    with_client(ctx, move |ctx, grpc| async move {
+        let r = grpc.set_update_check(on).await;
+        let mut s = ctx.lock();
+        s.settings.update_busy = false;
+        match r {
+            Ok(u) => s.settings.update = Some(u),
+            Err(e) => {
+                log::error!("{e}");
+                s.settings.update_switch_failed = true;
+            }
+        }
+        drop(s);
+        // Switching on starts a check: the polls that follow bring its answer.
+        ctx.poke.notify_one();
         ctx.refresh();
     });
 }
@@ -698,7 +850,8 @@ fn demo_put_relay(ctx: &Ctx, original: &str, endpoint: &str, action: TokenAction
 /// two own relays), `relaydialog` (editing one, with an address error),
 /// `telemetry` (on, registered), `required` (the force notice over the
 /// Telemetry tab), `norelays` (no relays: the alert and the banner a new
-/// link gets).
+/// link gets), `update` (a newer version is out: the Updates tab and the
+/// sidebar's line). Elsewhere the check found this version up to date.
 pub fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
     let now = now_ms();
     let access = RelayAccess {
@@ -744,13 +897,31 @@ pub fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         required_notice: REQUIRED_NOTICE.into(),
         ..TelemetryStatus::default()
     });
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    s.settings.update = Some(UpdateStatus {
+        check_enabled: true,
+        latest_version: if mode == "update" {
+            demo_next_version(&current)
+        } else {
+            current.clone()
+        },
+        current_version: current,
+        update_available: mode == "update",
+        last_check_unix_ms: now - 2 * 3_600_000,
+        ..UpdateStatus::default()
+    });
     match mode {
         "settings" => s.pane = Pane::Settings,
         "telemetry" | "required" => {
             s.pane = Pane::Settings;
-            s.settings.telemetry_tab = true;
+            s.settings.relays_tab = false;
             app.set_settings_tab("telemetry".into());
             s.settings.show_required = mode == "required";
+        }
+        "update" => {
+            s.pane = Pane::Settings;
+            s.settings.relays_tab = false;
+            app.set_settings_tab("updates".into());
         }
         "relaydialog" => {
             s.pane = Pane::Settings;
@@ -769,6 +940,24 @@ pub fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         }
         _ => {}
     }
+}
+
+/// The demo's newer version: this one with its last number one up.
+fn demo_next_version(v: &str) -> String {
+    let mut parts: Vec<String> = v
+        .split(['-', '+'])
+        .next()
+        .unwrap_or(v)
+        .split('.')
+        .map(str::to_string)
+        .collect();
+    if let Some(last) = parts.last_mut() {
+        *last = last
+            .parse::<u64>()
+            .map(|n| (n + 1).to_string())
+            .unwrap_or_else(|_| "1".into());
+    }
+    parts.join(".")
 }
 
 #[cfg(test)]
@@ -816,5 +1005,89 @@ mod tests {
         let down = access(|a| a.available = false);
         assert!(!never_fetched(&down));
         assert_eq!(spora_status(Some(&down), now).0, "error");
+    }
+
+    fn update(f: impl FnOnce(&mut UpdateStatus)) -> UpdateStatus {
+        let mut u = UpdateStatus {
+            check_enabled: true,
+            current_version: "0.3.3".into(),
+            ..UpdateStatus::default()
+        };
+        f(&mut u);
+        u
+    }
+
+    #[test]
+    fn the_update_note_follows_the_check() {
+        let note = |u: &UpdateStatus| update_note(Some(u), false).0;
+        assert_eq!(update_note(None, false).0, "");
+        assert_eq!(note(&update(|_| {})), "");
+        assert_eq!(note(&update(|u| u.checking = true)), "pending");
+        let newer = update(|u| {
+            u.latest_version = "0.3.4".into();
+            u.update_available = true;
+            u.last_check_unix_ms = 1;
+        });
+        let (shape, text) = update_note(Some(&newer), false);
+        assert_eq!(shape, "pending");
+        assert!(text.starts_with("Spora 0.3.4 is out."), "{text}");
+        let current = update(|u| {
+            u.latest_version = "0.3.3".into();
+            u.last_check_unix_ms = 1;
+        });
+        assert_eq!(
+            update_note(Some(&current), false),
+            ("active", "Spora is up to date.".to_string())
+        );
+        // Nothing published: nothing to say.
+        assert_eq!(note(&update(|u| u.last_check_unix_ms = 1)), "");
+        // Never reached, or reached before.
+        assert_eq!(
+            note(&update(|u| u.last_error = "no answer".into())),
+            "error"
+        );
+        let failed_since = update(|u| {
+            u.latest_version = "0.3.3".into();
+            u.last_check_unix_ms = 1;
+            u.last_error = "no answer".into();
+        });
+        assert_eq!(note(&failed_since), "pending");
+        // A newer version stays news while later checks fail.
+        let failed_newer = update(|u| {
+            u.latest_version = "0.3.4".into();
+            u.update_available = true;
+            u.last_check_unix_ms = 1;
+            u.last_error = "no answer".into();
+        });
+        assert!(
+            update_note(Some(&failed_newer), false)
+                .1
+                .starts_with("Spora 0.3.4")
+        );
+        // Off: nothing, whatever was known; a failed switch says so.
+        assert_eq!(note(&update(|u| u.check_enabled = false)), "");
+        assert_eq!(update_note(Some(&current), true).0, "error");
+    }
+
+    #[test]
+    fn the_sidebar_names_a_newer_version_only() {
+        assert_eq!(update_label(None), "");
+        let newer = update(|u| {
+            u.latest_version = "0.3.4".into();
+            u.update_available = true;
+        });
+        assert_eq!(update_label(Some(&newer)), "Update to 0.3.4");
+        let mut off = newer.clone();
+        off.check_enabled = false;
+        assert_eq!(update_label(Some(&off)), "");
+        let current = update(|u| u.latest_version = "0.3.3".into());
+        assert_eq!(update_label(Some(&current)), "");
+    }
+
+    #[test]
+    fn the_demos_newer_version() {
+        assert_eq!(demo_next_version("0.3.3"), "0.3.4");
+        assert_eq!(demo_next_version("0.3.9-debug"), "0.3.10");
+        assert_eq!(demo_next_version("1.0"), "1.1");
     }
 }

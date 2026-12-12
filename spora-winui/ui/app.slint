@@ -60,6 +60,15 @@ export component AppWindow inherits Window {
     in property <string> last-upload;
     in property <string> report-state;
     in property <string> report-text;
+    in property <bool> update-check-on: true;
+    in property <bool> update-busy;
+    in property <string> current-version;
+    in property <string> latest-version;
+    in property <string> last-check;
+    in property <bool> update-available;
+    in property <string> update-shape;
+    in property <string> update-text;
+    in property <string> update-label;
 
     // ── UI-local state ───────────────────────────────────────────────
     in-out property <string> new-share-name;
@@ -107,6 +116,9 @@ export component AppWindow inherits Window {
     callback relay-save(original: string, endpoint: string, token: string, clear-token: bool);
     callback relay-remove(endpoint: string);
     callback set-telemetry(on: bool);
+    callback set-update-check(on: bool);
+    callback download-update();
+    callback open-update();
     callback save-report();
     callback show-report();
     callback required-closed(contact: bool);
@@ -142,10 +154,12 @@ export component AppWindow inherits Window {
             selected-role: root.pane == "settings" ? "" : root.selected-role;
             settings-selected: root.pane == "settings";
             settings-alert: root.settings-alert;
+            update-label: root.update-label;
             select(role, id) => { root.renaming = false; root.select(role, id); }
             share-new => { root.share-new(); }
             connect-new => { root.connect-new(); }
             open-settings => { root.renaming = false; root.open-settings(); }
+            open-update => { root.renaming = false; root.open-update(); }
         }
         Rectangle {
             horizontal-stretch: 1;
@@ -209,6 +223,14 @@ export component AppWindow inherits Window {
                     last-upload: root.last-upload;
                     report-state: root.report-state;
                     report-text: root.report-text;
+                    update-check-on: root.update-check-on;
+                    update-busy: root.update-busy;
+                    current-version: root.current-version;
+                    latest-version: root.latest-version;
+                    last-check: root.last-check;
+                    update-available: root.update-available;
+                    update-shape: root.update-shape;
+                    update-text: root.update-text;
                     tab-changed(t) => { root.settings-tab-changed(t); }
                     set-use-spora(v) => { root.set-use-spora(v); }
                     add-relay => {
@@ -236,6 +258,8 @@ export component AppWindow inherits Window {
                     copy(t) => { root.copy(t); }
                     save-report => { root.save-report(); }
                     show-report => { root.show-report(); }
+                    set-update-check(v) => { root.set-update-check(v); }
+                    download-update => { root.download-update(); }
                 }
             }
         }

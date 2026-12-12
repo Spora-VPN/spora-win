@@ -206,6 +206,20 @@ impl GrpcClient {
         Ok(self.answer("GetTelemetry", r)?.into_inner())
     }
 
+    pub async fn update(&self) -> Result<UpdateStatus, String> {
+        let r = self.inner.clone().get_update(GetUpdateRequest {}).await;
+        Ok(self.answer("GetUpdate", r)?.into_inner())
+    }
+
+    pub async fn set_update_check(&self, enabled: bool) -> Result<UpdateStatus, String> {
+        let r = self
+            .inner
+            .clone()
+            .set_update_check(SetUpdateCheckRequest { enabled })
+            .await;
+        Ok(self.answer("SetUpdateCheck", r)?.into_inner())
+    }
+
     pub async fn set_telemetry(&self, enabled: bool) -> Result<SetTelemetryResponse, String> {
         let r = self
             .inner

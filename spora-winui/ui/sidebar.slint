@@ -3,7 +3,7 @@
 // two entry actions at the foot.
 
 import { Theme, ConnectionItem, StatusLine } from "theme.slint";
-import { MicroLabel, StatusText, StatusShape, Tone, PlusIcon, SlidersIcon, BodySmText, Lockup } from "components.slint";
+import { MicroLabel, StatusText, StatusShape, Tone, PlusIcon, SlidersIcon, DownloadIcon, BodySmText, Lockup } from "components.slint";
 
 /// One list row: name ellipsizes before the shape (the dot never clips).
 component SidebarRow inherits Rectangle {
@@ -68,7 +68,7 @@ component EmptyHint inherits VerticalLayout {
 
 component FooterAction inherits Rectangle {
     in property <string> label;
-    in property <string> icon: "plus";   // "plus" | "sliders"
+    in property <string> icon: "plus";   // "plus" | "sliders" | "download"
     in property <bool> selected;
     /// A diamond at the right: something here needs the user (no relays).
     in property <bool> alert;
@@ -89,6 +89,7 @@ component FooterAction inherits Rectangle {
             width: 14px;
             if root.icon == "plus" : PlusIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
             if root.icon == "sliders" : SlidersIcon { size: 15px; weight: 1.5px; x: -0.5px; y: (parent.height - self.height) / 2; }
+            if root.icon == "download" : DownloadIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
         }
         Text {
             text: root.label;
@@ -117,10 +118,13 @@ export component Sidebar inherits Rectangle {
     in property <string> selected-role;
     in property <bool> settings-selected;
     in property <bool> settings-alert;
+    /// While a newer version is out: "Update to <version>", above Settings.
+    in property <string> update-label;
     callback select(role: string, id: string);
     callback share-new();
     callback connect-new();
     callback open-settings();
+    callback open-update();
 
     width: 248px;
     background: Theme.surface-card;
@@ -217,6 +221,12 @@ export component Sidebar inherits Rectangle {
             padding: 10px;
             padding-top: 8px;
             padding-bottom: 10px;
+            spacing: 2px;
+            if root.update-label != "" : FooterAction {
+                label: root.update-label;
+                icon: "download";
+                clicked => { root.open-update(); }
+            }
             FooterAction {
                 label: "Settings";
                 icon: "sliders";

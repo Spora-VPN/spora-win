@@ -57,11 +57,13 @@ code, docs and commit messages. Three crates:
   UI state is pushed from Rust in one `render()` (main.rs); sessions are
   tokio tasks that own their gRPC stream, and stopping one aborts the task
   (dropping the stream is what tears the service session down).
-  Settings (the sidebar's foot) is a pane with two tabs, Relays and
-  Telemetry (`ui/settings.slint`, `src/settings.rs`); it was designed in the
-  window's vocabulary after the Android app's Settings, not on the design
-  canvas.
-  `SPORA_UI_DEMO=states|share|empty|new|creating|banner|error|linklost|settings|relaydialog|telemetry|required|norelays`
+  Settings (the sidebar's foot) is a pane with three tabs, Relays,
+  Telemetry and Updates (`ui/settings.slint`, `src/settings.rs`); it was
+  designed in the window's vocabulary after the Android app's Settings, not
+  on the design canvas. While a newer version is out, the sidebar's foot
+  has an "Update to <version>" line above Settings, which opens the Updates
+  tab.
+  `SPORA_UI_DEMO=states|share|empty|new|creating|banner|error|linklost|settings|relaydialog|telemetry|required|norelays|update`
   seeds every UI state without touching the service or the saved
   connections, and `SPORA_UI_DEMO_FLYOUT=1|only` opens the flyout, for
   screenshot matrices.
@@ -141,6 +143,21 @@ telemetry"). The Android client (`../spora-android`) is the reference UI.
   then acknowledges it). Never log a share URL: the human-readable logs
   redact share-link secrets (`spora-winlog`), but that is a safety net, not
   leave to log one.
+- **The update check** (`src/updates.rs`, the UI's Updates tab): there is
+  no updater yet; the service only tells the user that a newer version is
+  out, and the user downloads it from the website's download page and runs
+  the installer, which upgrades in place. The service asks the API for the
+  newest version the download page offers (`GET /v1/updates/windows`,
+  through spora-service's `Api::latest_windows_app`, so `SPORA_API` and the
+  built-in fronts apply as everywhere) without the device: no token goes
+  with it. A check runs when the UI asks for the status (`GetUpdate`, on
+  its settings poll) and one is due: at most every 12 h, an hour after one
+  that failed, never while the user's switch is off
+  (`users\<SID>\service\updates.json`, on by default; `SetUpdateCheck`).
+  Versions compare by their numbers (`updates::is_newer`; anything after a
+  `-` or `+` does not count); an answer that is not a version tells
+  nothing. Nothing about the check is remembered across restarts but the
+  switch.
 - **Never contact production from development.** The API is `SPORA_API`
   (comma-separated, as the CLI reads it) from the service's environment,
   else the built-in production API on Windows; Linux dev builds without it
@@ -155,7 +172,7 @@ Everything Spora keeps on a Windows machine:
 
 - The service's, for every Windows user: `%ProgramData%\Spora` — per user
   under `users\<SID>\` (device identity and `service.json`, `state.key`,
-  `relays.json`, the diagnostic log and crash files, connection records,
+  `relays.json`, `updates.json`, the diagnostic log and crash files, connection records,
   report zips in transit, the connection logs), plus `spora-wincore.log*`.
   Versions before the per-user layout kept `service\`, `diag\`,
   `records\`, `reports\` and `connlog\` directly under it.

@@ -1,7 +1,7 @@
 //! spora-service for the Windows user served (see `users.rs`): their
 //! device identity every share is served under, the access to Spora's
 //! relays (renewed in the background), the telemetry upload switch and its
-//! uploader thread, and their relay settings. Opened when the user is
+//! uploader thread, their relay settings and their update check. Opened when the user is
 //! served; if that fails (an I/O error, say) every call that needs it tries
 //! again, at most every [`RETRY`], rather than leaving shares impossible
 //! until the user comes back.
@@ -15,6 +15,7 @@ use spora_service::{RelayAccessStatus, ServiceConfig, Telemetry};
 
 use crate::paths::UserDirs;
 use crate::relays::RelayStore;
+use crate::updates::Updates;
 
 const RETRY: Duration = Duration::from_secs(30);
 
@@ -30,6 +31,7 @@ const DEV_API: &str = "http://127.0.0.1:9";
 pub struct Backend {
     pub dirs: UserDirs,
     pub relays: RelayStore,
+    pub updates: Updates,
     state: Mutex<State>,
     fetching: AtomicBool,
     fetch_failed: AtomicBool,
@@ -47,6 +49,7 @@ impl Backend {
     pub fn new(dirs: UserDirs) -> Backend {
         Backend {
             relays: RelayStore::open(dirs.service()),
+            updates: Updates::open(dirs.service(), &app_version()),
             dirs,
             state: Mutex::new(State::default()),
             fetching: AtomicBool::new(false),
@@ -135,7 +138,7 @@ fn open(dirs: &UserDirs, manage_relays: bool) -> Result<Telemetry, String> {
     let cfg = ServiceConfig::new(&dir, platform(), app_version())
         .with_record_dir(dirs.records())
         .with_log_dir(dirs.diag())
-        .with_api_bases(api_bases(std::env::var_os("SPORA_API").as_deref()))
+        .with_api_bases(configured_api_bases())
         .with_state_key(key)
         .with_relay_access(manage_relays);
     let api = if cfg.api_bases.is_empty() {
@@ -173,6 +176,12 @@ pub fn app_version() -> String {
         env!("CARGO_PKG_VERSION"),
         if cfg!(debug_assertions) { "-debug" } else { "" }
     )
+}
+
+/// The API the service talks to: `SPORA_API` from its environment (empty =
+/// the built-in API).
+pub fn configured_api_bases() -> Vec<String> {
+    api_bases(std::env::var_os("SPORA_API").as_deref())
 }
 
 /// `SPORA_API` as the CLI reads it: comma-separated, trimmed, blanks
