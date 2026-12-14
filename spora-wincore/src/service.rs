@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 
 use log::{error, info, warn};
 use spora_core::identity::{Credential, IDENTITY_MISMATCH, Share};
+use spora_core::traffic::TrafficHistory;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
@@ -328,10 +329,12 @@ impl Spora for SporaService {
                 }
             }));
 
+            let traffic = TrafficHistory::new();
             let mut config = spora_core::Config {
                 conn_log,
                 event_hook,
                 record: Some(backend.record_config()),
+                traffic: Some(traffic.clone()),
                 ..spora_core::Config::default()
             };
             if uses_spora {
@@ -359,6 +362,7 @@ impl Spora for SporaService {
                         credentials: session.credentials,
                         uses_spora,
                         telemetry: Some(svc.clone()),
+                        traffic,
                     }) {
                         Some(h) => h,
                         None => {
@@ -439,8 +443,10 @@ impl Spora for SporaService {
                     None
                 }
             };
+            let traffic = TrafficHistory::new();
             let mut config = spora_core::Config {
                 record: Some(backend.record_config()),
+                traffic: Some(traffic.clone()),
                 ..spora_core::Config::default()
             };
             if let Some(s) = &vpn {
@@ -497,6 +503,7 @@ impl Spora for SporaService {
                     cancel,
                     task,
                     vpn: None,
+                    traffic,
                 }) {
                     Some(h) => h,
                     None => {
@@ -591,6 +598,7 @@ impl Spora for SporaService {
                 cancel,
                 task,
                 vpn: Some(vpn),
+                traffic,
             }) {
                 Some(h) => h,
                 None => {
@@ -664,6 +672,23 @@ impl Spora for SporaService {
         // session.vpn dropped here → routes and resolver undone, adapter closed
 
         Ok(Response::new(DisconnectResponse {}))
+    }
+
+    async fn activity(
+        &self,
+        request: Request<ActivityRequest>,
+    ) -> Result<Response<ActivityResponse>, Status> {
+        self.users.enter(&request).await?;
+        let req = request.into_inner();
+        // Asked every second while the strip is on screen: no log line.
+        let traffic = self
+            .sessions
+            .traffic(req.handle)
+            .ok_or_else(|| Status::not_found("no such share or connection"))?;
+        let bars = (req.bars as usize).min(spora_core::traffic::HISTORY_SECONDS);
+        Ok(Response::new(ActivityResponse {
+            levels: traffic.activity(bars),
+        }))
     }
 
     async fn make_share(

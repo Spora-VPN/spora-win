@@ -36,7 +36,7 @@ export component AppWindow inherits Window {
     in property <string> selected-id;
     in property <string> selected-role;
     in property <ConnectionItem> selected;
-    in property <[float]> selected-bars;
+    in property <[int]> selected-levels;  // the selected run's activity strip
     in property <string> selected-elapsed;
     in property <string> pane: "empty";   // "empty" | "detail" | "new-share" | "creating" | "settings"
     in property <string> banner;
@@ -182,7 +182,7 @@ export component AppWindow inherits Window {
                 }
                 if root.pane == "detail" : DetailPane {
                     item: root.selected;
-                    bars: root.selected-bars;
+                    levels: root.selected-levels;
                     elapsed: root.selected-elapsed;
                     renaming <=> root.renaming;
                     rename-text <=> root.rename-text;

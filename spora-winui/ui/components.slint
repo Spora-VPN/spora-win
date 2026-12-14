@@ -1,5 +1,5 @@
 // Spora components for the Windows client — the design-system component set
-// (StatusDot, MicroLabel, Button, InputField, SporaToggle, Barcode, ActionCard)
+// (StatusDot, MicroLabel, Button, InputField, SporaToggle, ActivityStrip, ActionCard)
 // reprojected into Slint. Every interactive element carries an accessible
 // role + label so UI Automation (and tools/wintest) can find it by name.
 
@@ -454,26 +454,28 @@ export component InputField inherits VerticalLayout {
     }
 }
 
-// ── Barcode — the only data-viz motif ────────────────────────────────
-// Rows of 2px bars, 3 quantized heights; `bars` holds 0.3 / 0.6 / 1.0
-// factors precomputed deterministically from the item's seed (Rust).
+// ── Activity strip — the only data-viz motif (the design's barcode) ──
+// A running share's or connection's real traffic, one 2px bar a second,
+// the newest at the right edge: `levels` holds the core's levels, oldest
+// first (0 = idle, a faint dot; 1, 2, 3 = 30 / 60 / 100% of the height).
+// Do not introduce charts or sparklines; this is the one ornament.
 
-export component Barcode inherits Rectangle {
-    in property <[float]> bars;
+export component ActivityStrip inherits Rectangle {
+    in property <[int]> levels;
     in property <length> bar-height: 26px;
     in property <color> bar-color: Theme.success-dot;
     height: bar-height;
     clip: true;
     // Bars are placed absolutely (not in a layout) so the strip never imposes
-    // a minimum width on its pane: it simply clips at the edge.
-    for f[i] in bars : Rectangle {
-        x: i * 4px;
+    // a minimum width on its pane: the oldest simply clip at the left edge.
+    for level[i] in levels : Rectangle {
+        x: root.width - (levels.length - i) * 4px + 2px;
         y: root.height - self.height;
         width: 2px;
-        height: root.bar-height * f;
-        border-radius: 1px;
+        height: level <= 0 ? 2px : root.bar-height * (level == 1 ? 0.3 : level == 2 ? 0.6 : 1.0);
+        border-radius: level <= 0 ? 0px : 1px;
         background: root.bar-color;
-        opacity: 0.75;
+        opacity: level <= 0 ? 0.28 : 0.75;
     }
 }
 

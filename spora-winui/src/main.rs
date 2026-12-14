@@ -17,6 +17,7 @@ use grpc::GrpcClient;
 use grpc::proto::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use store::Store;
@@ -99,6 +100,9 @@ struct Runtime {
     /// The session task; aborting it drops the event stream, which makes the
     /// service tear the session (and its routes) down.
     task: Option<tokio::task::AbortHandle>,
+    /// The service's handle of the running session (ShareReady,
+    /// ConnectConnected), for its activity strip.
+    handle: Option<i32>,
 }
 
 /// What an error state offers: try the same again, or — the share's link
@@ -155,6 +159,8 @@ struct AppState {
     service_online: bool,
     /// SPORA_UI_DEMO: seeded states, no service — for screenshot matrices.
     demo: bool,
+    /// The last activity strip read, and whose (a connection id).
+    activity: Option<(String, Vec<u8>)>,
 }
 
 impl AppState {
@@ -360,28 +366,127 @@ fn fmt_elapsed(since: Instant) -> String {
     format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
 }
 
-/// Deterministic barcode: 2px bars in three quantized heights, seeded per
-/// connection (the design system's mulberry32 sequence).
-fn barcode(seed: u32, bars: usize) -> Vec<f32> {
-    let mut t = seed;
-    let mut next = move || {
-        t = t.wrapping_add(0x6d2b_79f5);
-        let mut r = (t ^ (t >> 15)).wrapping_mul(1 | t);
-        r ^= r.wrapping_add((r ^ (r >> 7)).wrapping_mul(61 | r));
-        ((r ^ (r >> 14)) as f64) / 4_294_967_296.0
+/// Bars the activity strip asks for: enough for the detail pane of a
+/// maximised window on a 1920-pixel screen (one bar every 4 px).
+const STRIP_BARS: u32 = 480;
+
+/// An activity read is out (one at a time: a slow answer is not piled on).
+static ACTIVITY_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// The selected item's activity strip as the window draws it: the last
+/// reading if it is this item's, else all idle.
+fn activity_levels(s: &AppState) -> Vec<i32> {
+    match (&s.selected, &s.activity) {
+        (Some((_, id)), Some((of, levels))) if id == of => {
+            levels.iter().map(|&l| i32::from(l)).collect()
+        }
+        _ => vec![0; STRIP_BARS as usize],
+    }
+}
+
+/// Read the selected item's activity strip, once a second (the ticker)
+/// while the window is shown and the item runs: from the service, or made
+/// up in the demo.
+fn poll_activity(ctx: &Ctx, app: &AppWindow) {
+    if !app.window().is_visible() {
+        return;
+    }
+    let s = ctx.lock();
+    let Some((_, id)) = s.selected.clone() else {
+        return;
     };
-    (0..bars)
-        .map(|_| {
-            let v = next();
-            if v > 0.82 {
-                1.0
-            } else if v > 0.5 {
-                0.6
-            } else {
-                0.3
+    let Some(rt) = s.runtime.get(&id).filter(|r| r.status.is_active()) else {
+        return;
+    };
+    if s.demo {
+        let kind = std::env::var("SPORA_UI_DEMO_TRAFFIC").unwrap_or_default();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let levels = demo_levels(&kind, seed_for(&id), now, STRIP_BARS as usize);
+        drop(s);
+        show_activity(ctx, id, levels);
+        return;
+    }
+    let Some(handle) = rt.handle else { return };
+    drop(s);
+    let Some(grpc) = ctx.client() else { return };
+    if ACTIVITY_ASKED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let ctx2 = ctx.clone();
+    ctx.rt.spawn(async move {
+        let levels = grpc.activity(handle, STRIP_BARS).await;
+        ACTIVITY_ASKED.store(false, Ordering::SeqCst);
+        // An error is a session that just ended (NOT_FOUND): its strip goes
+        // with it.
+        if let Ok(levels) = levels {
+            slint::invoke_from_event_loop(move || show_activity(&ctx2, id, levels)).ok();
+        }
+    });
+}
+
+/// A reading of `id`'s strip, onto the screen if it is still the one shown.
+fn show_activity(ctx: &Ctx, id: String, levels: Vec<u8>) {
+    let mut s = ctx.lock();
+    if s.selected.as_ref().map(|(_, sel)| sel) != Some(&id) {
+        return; // the selection moved while it was read
+    }
+    s.activity = Some((id, levels));
+    let levels = activity_levels(&s);
+    drop(s);
+    if let Some(app) = ctx.app.upgrade() {
+        app.set_selected_levels(slint::VecModel::from_slice(&levels));
+    }
+}
+
+/// Made-up activity for SPORA_UI_DEMO, which has no service, already in
+/// levels (the service's are spora-core's mapping of real bytes): someone
+/// browsing (a page every 15 s or so: a burst, its tail, chatter between);
+/// `download`: a link kept busy; `idle`: chatter alone. The `bars` seconds
+/// before `now`, oldest first, the same for the same `salt` and second.
+fn demo_levels(kind: &str, salt: u32, now: u64, bars: usize) -> Vec<u8> {
+    let r = |x: u64| {
+        let mut z = x
+            .wrapping_mul(1_000_003)
+            .wrapping_add(u64::from(salt))
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let chatter = |t: u64| u8::from(r(t) < 0.05);
+    let level = |t: u64| -> u8 {
+        match kind {
+            "idle" => chatter(t),
+            "download" => {
+                if r(t) < 0.05 {
+                    2
+                } else {
+                    3
+                }
             }
-        })
-        .collect()
+            _ => {
+                let block = t / 15;
+                let start = block * 15 + (r(block * 31) * 8.0) as u64;
+                let len = 1 + (r(block * 37) * 3.0) as u64;
+                if r(block * 41) < 0.25 || t < start {
+                    return chatter(t);
+                }
+                let off = t - start;
+                let peak: u64 = if r(block * 43) > 0.35 { 3 } else { 2 };
+                if off < len {
+                    peak.saturating_sub(off).max(1) as u8
+                } else if off < len + 3 {
+                    1
+                } else {
+                    chatter(t)
+                }
+            }
+        }
+    };
+    let first = now.saturating_sub(bars as u64);
+    (first..now).map(level).collect()
 }
 
 fn seed_for(id: &str) -> u32 {
@@ -435,7 +540,6 @@ fn item_for(s: &AppState, role: Role, id: &str) -> Option<ConnectionItem> {
         error_detail: detail.into(),
         created: fmt_date(created).into(),
         last_activity: fmt_datetime(last).into(),
-        seed: seed_for(id) as i32,
     })
 }
 
@@ -560,10 +664,9 @@ fn render(ctx: &Ctx) {
             app.set_selected_role(role.as_str().into());
             app.set_selected_id(id.as_str().into());
             if let Some(item) = item_for(&s, *role, id) {
-                let seed = item.seed as u32;
                 app.set_selected(item);
-                app.set_selected_bars(slint::VecModel::from_slice(&barcode(seed, 220)));
             }
+            app.set_selected_levels(slint::VecModel::from_slice(&activity_levels(&s)));
             let elapsed = s
                 .runtime
                 .get(id)
@@ -819,6 +922,7 @@ async fn run_share(ctx: Ctx, grpc: GrpcClient, id: String, share: Vec<u8>) {
                 let rt = s.rt(&id);
                 rt.status = Status::Sharing;
                 rt.started_at = Some(Instant::now());
+                rt.handle = Some(ready.handle);
                 s.store.set_share_url(&id, &ready.url);
                 s.store.touch_shared(&id);
                 if s.creating.as_deref() == Some(&id) {
@@ -957,10 +1061,11 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
             break;
         }
         match event {
-            connect_event::Event::Connected(_) => {
+            connect_event::Event::Connected(connected) => {
                 let rt = s.rt(&id);
                 rt.status = Status::Connected;
                 rt.started_at = Some(Instant::now());
+                rt.handle = Some(connected.handle);
                 s.store.touch_use(&id);
                 let label = s.label(Role::Use, &id);
                 drop(s);
@@ -1619,6 +1724,7 @@ fn main() {
         settings: settings::SettingsState::default(),
         service_online: false,
         demo: false,
+        activity: None,
     };
     match &demo_mode {
         Some(mode) => seed_demo(&mut state, &app, mode),
@@ -1989,6 +2095,7 @@ fn main() {
                     .unwrap_or_default();
                 drop(s);
                 app.set_selected_elapsed(elapsed.into());
+                poll_activity(&ctx, &app);
             },
         );
     }
@@ -2191,13 +2298,47 @@ mod tests {
     }
 
     #[test]
-    fn barcode_is_deterministic_and_quantized() {
-        let a = barcode(47, 132);
-        let b = barcode(47, 132);
-        assert_eq!(a, b);
-        assert_eq!(a.len(), 132);
-        assert!(a.iter().all(|h| [0.3f32, 0.6, 1.0].contains(h)));
-        assert_ne!(barcode(23, 132), a);
+    fn demo_activity_is_steady_and_in_levels() {
+        let now = 1_797_000_000;
+        for kind in ["", "download", "idle"] {
+            let a = demo_levels(kind, 47, now, 300);
+            assert_eq!(a, demo_levels(kind, 47, now, 300));
+            assert_eq!(a.len(), 300);
+            assert!(a.iter().all(|&l| l <= 3));
+            // A second later the strip has moved by one bar.
+            assert_eq!(demo_levels(kind, 47, now + 1, 300)[..299], a[1..]);
+        }
+        let browse = demo_levels("", 47, now, 300);
+        assert!(browse.contains(&0) && browse.contains(&3));
+        assert!(
+            demo_levels("download", 47, now, 300)
+                .iter()
+                .all(|&l| l >= 2)
+        );
+        assert!(demo_levels("idle", 47, now, 300).iter().all(|&l| l <= 1));
+        assert_ne!(demo_levels("", 23, now, 300), browse);
+    }
+
+    #[test]
+    fn the_strip_is_the_selected_items_or_idle() {
+        let mut s = AppState {
+            store: Store::ephemeral(),
+            runtime: HashMap::new(),
+            selected: Some((Role::Share, "a".into())),
+            pane: Pane::Detail,
+            creating: None,
+            creating_replaces: false,
+            banner: None,
+            settings: settings::SettingsState::default(),
+            service_online: false,
+            demo: true,
+            activity: None,
+        };
+        assert_eq!(activity_levels(&s), vec![0; STRIP_BARS as usize]);
+        s.activity = Some(("a".into(), vec![0, 3, 1]));
+        assert_eq!(activity_levels(&s), vec![0, 3, 1]);
+        s.selected = Some((Role::Share, "b".into()));
+        assert_eq!(activity_levels(&s), vec![0; STRIP_BARS as usize]);
     }
 
     #[test]

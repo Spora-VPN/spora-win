@@ -140,6 +140,17 @@ impl GrpcClient {
         Ok(self.answer("Share", r)?.into_inner())
     }
 
+    /// The activity strip of a running share or connection (its handle):
+    /// one level a bar, oldest first.
+    pub async fn activity(&self, handle: i32, bars: u32) -> Result<Vec<u8>, String> {
+        let r = self
+            .inner
+            .clone()
+            .activity(ActivityRequest { handle, bars })
+            .await;
+        Ok(self.answer("Activity", r)?.into_inner().levels)
+    }
+
     pub async fn relay_settings(&self) -> Result<RelaySettings, String> {
         let r = self
             .inner

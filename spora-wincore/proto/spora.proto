@@ -11,6 +11,10 @@ service Spora {
   rpc Connect (ConnectRequest) returns (stream ConnectEvent);
   rpc StopShare (StopShareRequest) returns (StopShareResponse);
   rpc Disconnect (DisconnectRequest) returns (DisconnectResponse);
+  // A running share's or connection's activity strip: the last seconds of
+  // its traffic as the strip draws them (spora-core's traffic_activity).
+  // NOT_FOUND for a handle that is not running.
+  rpc Activity (ActivityRequest) returns (ActivityResponse);
   // A new share of this device on the relays the settings name. Offline,
   // except when Spora's relays are wanted and none have been fetched yet.
   rpc MakeShare (MakeShareRequest) returns (MakeShareResponse);
@@ -324,6 +328,21 @@ message DisconnectRequest {
 }
 
 message DisconnectResponse {}
+
+// --- Activity ---
+
+message ActivityRequest {
+  // A ShareReady or ConnectConnected handle.
+  int32 handle = 1;
+  // How many bars, at most the 600 seconds the service keeps.
+  uint32 bars = 2;
+}
+
+message ActivityResponse {
+  // One byte a bar, oldest first, the newest the last whole second: 0 idle
+  // (drawn as a dot), 1, 2, 3 the bar's height (30, 60, 100%).
+  bytes levels = 1;
+}
 
 // --- Shutdown ---
 

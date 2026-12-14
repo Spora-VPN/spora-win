@@ -1,10 +1,10 @@
 // The detail pane is the status surface (design canvas 1b/2a/2c/2d/3a):
 // breadcrumb, shape-coded status line with elapsed time, the name, the
-// barcode while live, the info card, the toggle card, and the footer actions.
+// activity strip while live, the info card, the toggle card, and the footer actions.
 
 import { Theme, ConnectionItem } from "theme.slint";
 import { MicroLabel, StatusText, DataText, BodyText, BodySmText, StatusShape, Tone,
-         SporaToggle, ActionButton, MicroButton, InputField, Barcode, ActionCard, Card, InfoRow,
+         SporaToggle, ActionButton, MicroButton, InputField, ActivityStrip, ActionCard, Card, InfoRow,
          CopyIcon } from "components.slint";
 
 /// Shape + status text (+ elapsed time) row.
@@ -83,7 +83,7 @@ export component ErrorBanner inherits Rectangle {
 
 export component DetailPane inherits VerticalLayout {
     in property <ConnectionItem> item;
-    in property <[float]> bars;
+    in property <[int]> levels;
     in property <string> elapsed;
     in-out property <bool> renaming;
     in-out property <string> rename-text;
@@ -218,7 +218,7 @@ export component DetailPane inherits VerticalLayout {
 
     if active : VerticalLayout {
         padding-top: 16px;
-        Barcode { bars: root.bars; bar-height: 26px; }
+        ActivityStrip { levels: root.levels; bar-height: 26px; }
     }
 
     VerticalLayout {

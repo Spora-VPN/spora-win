@@ -65,8 +65,15 @@ code, docs and commit messages. Three crates:
   tab.
   `SPORA_UI_DEMO=states|share|empty|new|creating|banner|error|linklost|settings|relaydialog|telemetry|required|norelays|update`
   seeds every UI state without touching the service or the saved
-  connections, and `SPORA_UI_DEMO_FLYOUT=1|only` opens the flyout, for
-  screenshot matrices.
+  connections (`SPORA_UI_DEMO_TRAFFIC=download|idle` changes the made-up
+  traffic of its activity strips from someone browsing), and
+  `SPORA_UI_DEMO_FLYOUT=1|only` opens the flyout, for screenshot matrices.
+  The activity strip (the detail pane of a running item, `ActivityStrip`
+  in `ui/components.slint`, the design's barcode and its only data-viz) is
+  the session's real traffic: wincore keeps each session's history
+  (spora-core's `TrafficHistory`, `Config.traffic`) and answers `Activity`
+  with the core's levels for a handle; the UI asks once a second while the
+  window is shown (`poll_activity`), one bar a level, a dot an idle second.
 - **spora-winlog** — the human-readable log files of both executables
   (`spora-wincore.log`, `spora-winui.log`), std only so the UI can link it:
   env_logger writes through `spora_winlog::open`, which redacts share-link

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use spora_core::identity::{Credentials, ShareId};
+use spora_core::traffic::TrafficHistory;
 use spora_service::Telemetry;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -20,6 +21,8 @@ pub struct ShareSession {
     pub uses_spora: bool,
     /// The user's service layer it was registered with (renewed tokens).
     pub telemetry: Option<Arc<Telemetry>>,
+    /// Its traffic, for the UI's activity strip.
+    pub traffic: TrafficHistory,
 }
 
 #[allow(dead_code)]
@@ -30,6 +33,8 @@ pub struct ConnectSession {
     /// session runs without a tunnel (Linux dev builds). Dropping it undoes
     /// every host change.
     pub vpn: Option<Arc<spora_vpn::Session>>,
+    /// Its traffic, for the UI's activity strip.
+    pub traffic: TrafficHistory,
 }
 
 /// State behind a single lock so an insert and `shutdown_all` can never
@@ -133,6 +138,17 @@ impl SessionStore {
         self.inner.lock().unwrap().connects.remove(&handle)
     }
 
+    /// The traffic of the share or connection `handle` (handles are unique
+    /// across both).
+    pub fn traffic(&self, handle: i32) -> Option<TrafficHistory> {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .shares
+            .get(&handle)
+            .map(|s| s.traffic.clone())
+            .or_else(|| inner.connects.get(&handle).map(|c| c.traffic.clone()))
+    }
+
     /// Marks the store closed (so future inserts refuse) and cancels every
     /// live session. Dropping a `ConnectSession` drops its spora-vpn session,
     /// which undoes the routes and resolver it installed and closes the
@@ -173,5 +189,35 @@ fn unregister(inner: &Inner, gone: &ShareSession) {
     t.unregister_share(&gone.share_id);
     if let Some(other) = inner.shares.values().find(|s| s.share_id == gone.share_id) {
         t.register_share(other.share_id, other.credentials.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn connect(traffic: &TrafficHistory) -> ConnectSession {
+        ConnectSession {
+            cancel: CancellationToken::new(),
+            task: tokio::spawn(std::future::pending()),
+            vpn: None,
+            traffic: traffic.clone(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_running_session_serves_its_own_traffic() {
+        let store = SessionStore::new();
+        let (a, b) = (TrafficHistory::new(), TrafficHistory::new());
+        let ha = store.insert_connect(connect(&a)).unwrap();
+        let hb = store.insert_connect(connect(&b)).unwrap();
+        a.add(1_000);
+        assert_eq!(store.traffic(ha).unwrap().per_second(1), a.per_second(1));
+        assert_eq!(store.traffic(hb).unwrap().activity(4), vec![0; 4]);
+        store.remove_connect(ha).unwrap().task.abort();
+        assert!(store.traffic(ha).is_none(), "a session gone has no traffic");
+        assert!(store.traffic(hb).is_some());
+        store.shutdown_all();
+        assert!(store.traffic(hb).is_none());
     }
 }
