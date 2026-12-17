@@ -25,14 +25,14 @@ pub struct ShareSession {
     pub traffic: TrafficHistory,
 }
 
-#[allow(dead_code)]
+/// A running connection. Its tunnel (the pump, the adapter, the host's
+/// routes and resolver) is its Connect task's alone, which tears it down in
+/// order once the session is cancelled or its client goes away: the adapter
+/// has one name, and the next session's waits until this one's is gone (see
+/// [`crate::adapter`]).
 pub struct ConnectSession {
+    /// Ends the session: cancelled, its Connect task tears it down.
     pub cancel: CancellationToken,
-    pub task: JoinHandle<()>,
-    /// The host integration (adapter, routes, resolver); `None` when the
-    /// session runs without a tunnel (Linux dev builds). Dropping it undoes
-    /// every host change.
-    pub vpn: Option<Arc<spora_vpn::Session>>,
     /// Its traffic, for the UI's activity strip.
     pub traffic: TrafficHistory,
 }
@@ -150,10 +150,10 @@ impl SessionStore {
     }
 
     /// Marks the store closed (so future inserts refuse) and cancels every
-    /// live session. Dropping a `ConnectSession` drops its spora-vpn session,
-    /// which undoes the routes and resolver it installed and closes the
-    /// adapter. Sessions are dropped outside the lock because that touches
-    /// the host's routing table and resolver settings.
+    /// live session. A cancelled connection's Connect task undoes the routes
+    /// and resolver it installed and removes the adapter; the user's release
+    /// waits for those tasks ([`SessionStore::idle`]). Sessions are dropped
+    /// outside the lock.
     pub fn shutdown_all(&self) {
         let (shares, connects) = {
             let mut inner = self.inner.lock().unwrap();
@@ -172,9 +172,8 @@ impl SessionStore {
         }
         for (_, s) in &connects {
             s.cancel.cancel();
-            s.task.abort();
         }
-        // `shares`/`connects` drop here (outside the lock), running route cleanup.
+        // `shares`/`connects` drop here, outside the lock.
     }
 }
 
@@ -199,8 +198,6 @@ mod tests {
     fn connect(traffic: &TrafficHistory) -> ConnectSession {
         ConnectSession {
             cancel: CancellationToken::new(),
-            task: tokio::spawn(std::future::pending()),
-            vpn: None,
             traffic: traffic.clone(),
         }
     }
@@ -214,7 +211,7 @@ mod tests {
         a.add(1_000);
         assert_eq!(store.traffic(ha).unwrap().per_second(1), a.per_second(1));
         assert_eq!(store.traffic(hb).unwrap().activity(4), vec![0; 4]);
-        store.remove_connect(ha).unwrap().task.abort();
+        store.remove_connect(ha).unwrap().cancel.cancel();
         assert!(store.traffic(ha).is_none(), "a session gone has no traffic");
         assert!(store.traffic(hb).is_some());
         store.shutdown_all();

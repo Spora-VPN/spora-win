@@ -20,8 +20,13 @@ code, docs and commit messages. Three crates:
   (DACL: SYSTEM/Admins full, interactive users connect-only), on Linux dev
   builds over `[::1]:50051` TCP. Sessions are tied to their event stream:
   when the client drops the stream, the session (and its routes) is torn
-  down. It links the core's `spora-service` like the CLI does: the device
-  identity, Spora-managed relays, the diagnostic log, connection records,
+  down. A Connect's task owns its tunnel and tears it down in order
+  (routes and resolver, pump, adapter). The adapter has one fixed name and
+  GUID, so a Connect makes its own only once the last one is gone
+  (`src/adapter.rs`, bounded wait), and on Windows an adapter that cannot
+  be made is the Connect's error, never Connected without a tunnel (Linux
+  dev builds, with no adapter, run without one). It links the core's
+  `spora-service` like the CLI does: the device identity, Spora-managed relays, the diagnostic log, connection records,
   telemetry and bug reports, all of it per Windows user, one user served at
   a time (see "Relays, shares and telemetry" below). Each user's connection
   logs live under `%PROGRAMDATA%\Spora\users\<SID>\connlog\<routing hash>`

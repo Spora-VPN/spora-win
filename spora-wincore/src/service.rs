@@ -1,16 +1,19 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use log::{error, info, warn};
 use spora_core::identity::{Credential, IDENTITY_MISMATCH, Share};
 use spora_core::traffic::TrafficHistory;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
 use url::Url;
 
 use spora_service::Telemetry;
 
+use crate::adapter::{AdapterSlot, Held};
 use crate::backend::Backend;
 use crate::proto::spora_server::Spora;
 use crate::proto::*;
@@ -24,6 +27,27 @@ const KEEPALIVE_SECS: u64 = 20;
 /// The client's address inside the tunnel (wincore's traditional one; any
 /// private address does, the exit learns it from the packets).
 const TUN_ADDR: &str = "10.0.85.1/24";
+
+/// Whether a Connect needs its tunnel adapter. On Windows a session without
+/// one would tell the UI Connected while the host's traffic goes nowhere
+/// near the tunnel, so there an adapter that cannot be made is the
+/// Connect's error. A Linux dev build has no adapter as a rule (it would
+/// need root), and runs the session without one so that the control API can
+/// still be exercised.
+const TUNNEL_REQUIRED: bool = cfg!(windows);
+
+/// How long a Connect waits for the last session's adapter to be gone
+/// before it makes its own anyway (and its setup says whether it could).
+/// Longer than a teardown's own bounds below.
+const ADAPTER_WAIT: Duration = Duration::from_secs(10);
+
+/// How long a stopped tunnel's pump has to end once its adapter's session
+/// is shut (it ends at once) before it is aborted.
+const PUMP_STOP: Duration = Duration::from_secs(3);
+
+/// How long a stopped tunnel waits for spora-vpn's MTU and reconnect hooks
+/// to let its session go.
+const HOOKS_LET_GO: Duration = Duration::from_secs(2);
 
 /// Bug reports reach the UI in chunks of this size (gRPC's default message
 /// limit is 4 MiB; a report can be 24).
@@ -71,6 +95,248 @@ async fn dial_unless_closed<T>(
     }
 }
 
+async fn send_connect_error(tx: &mpsc::Sender<Result<ConnectEvent, Status>>, message: String) {
+    let _ = tx
+        .send(Ok(ConnectEvent {
+            event: Some(connect_event::Event::Error(ConnectError { message })),
+        }))
+        .await;
+}
+
+/// Tear a tunnel down in order: the host's routes and resolver undone and
+/// the adapter's session shut, which ends the pump; the pump ended (it
+/// joins its threads, which hold that session); the adapter removed; and
+/// only then its slot given to the next Connect (see [`crate::adapter`]).
+async fn close_tunnel(vpn: Option<Held<spora_vpn::Session>>, pump: Option<JoinHandle<()>>) {
+    let Some(vpn) = vpn else {
+        return;
+    };
+    if let Some(pump) = pump {
+        let session = vpn.get().clone();
+        let _ = tokio::task::spawn_blocking(move || session.shutdown()).await;
+        let stop = pump.abort_handle();
+        if tokio::time::timeout(PUMP_STOP, pump).await.is_err() {
+            warn!(
+                "tunnel pump still running {PUMP_STOP:?} after its adapter was shut: aborting it"
+            );
+            stop.abort();
+        }
+    }
+    vpn.close(HOOKS_LET_GO).await;
+}
+
+/// A Connect's task, for as long as its session lives: the adapter (phase
+/// 1), the relay dial, the routes and resolver (phase 2), the session until
+/// it is cancelled or its client goes away, and the teardown. `setup` makes
+/// the adapter, once the last session's is gone; with `tunnel_required`, an
+/// adapter that cannot be made is the Connect's error.
+async fn run_connect(
+    sessions: Arc<SessionStore>,
+    adapters: Arc<AdapterSlot>,
+    record: Option<spora_core::record::RecordConfig>,
+    url: Url,
+    tx: mpsc::Sender<Result<ConnectEvent, Status>>,
+    setup: impl FnOnce() -> Result<spora_vpn::Session, String>,
+    tunnel_required: bool,
+) {
+    let _live = sessions.track();
+    if tx.is_closed() {
+        // Stopped before this task ran: no adapter to make.
+        info!("gRPC Connect: client went away before the dial");
+        return;
+    }
+    // The adapter has one name: while the last session's is still going
+    // away (the UI's Stop then Connect), this one's cannot be made.
+    let slot = tokio::select! {
+        biased;
+        () = tx.closed() => {
+            info!("gRPC Connect: client went away while the last tunnel was closing");
+            return;
+        }
+        slot = adapters.take(ADAPTER_WAIT) => slot,
+    };
+    if slot.is_none() {
+        warn!(
+            "gRPC Connect: the last tunnel's adapter is still there after {ADAPTER_WAIT:?}; making this one anyway"
+        );
+    }
+    // Phase 1: the tunnel interface exists with its address and MTU but no
+    // routes, so the relay dial and the STUN queries use the normal network
+    // — spora-vpn's two-phase bring-up, the same as `spora use` and the
+    // Android client.
+    let vpn = match setup() {
+        Ok(s) => Some(Held::new(Arc::new(s), slot)),
+        Err(e) if tunnel_required => {
+            let message = format!("could not set the tunnel up: {e}");
+            error!("gRPC Connect: {message}");
+            send_connect_error(&tx, message).await;
+            return;
+        }
+        Err(e) => {
+            info!("TUN setup skipped/failed: {e}; the session runs without a tunnel");
+            drop(slot);
+            None
+        }
+    };
+    let session = vpn.as_ref().map(Held::get);
+    let traffic = TrafficHistory::new();
+    let mut config = spora_core::Config {
+        record,
+        traffic: Some(traffic.clone()),
+        ..spora_core::Config::default()
+    };
+    if let Some(s) = session {
+        // Every outer socket (relay, STUN, punched peer) is bound to the
+        // uplink, so nothing loops into the tunnel whatever the routes say.
+        config.protector = s.protector();
+    }
+    config.mtu_callback = spora_vpn::mtu_callback(session, |event| match event {
+        spora_vpn::MtuEvent::Reported(mtu) => info!("path MTU budget reported: {}", mtu),
+        spora_vpn::MtuEvent::Applied(mtu) => info!("TUN MTU set to {}", mtu),
+        spora_vpn::MtuEvent::Failed { reported, error } => {
+            error!("could not apply MTU {}: {}", reported, error)
+        }
+    });
+    config.event_hook = spora_vpn::event_hook(session, |event| info!("tunnel event: {:?}", event));
+
+    let result = match dial_unless_closed(url, &config, &tx).await {
+        // The UI stopped (it dropped the stream) while the relay dial ran:
+        // the dial went with its future, and the adapter goes now, before
+        // any route or resolver pointed at it.
+        None => {
+            info!("gRPC Connect: client went away while dialing — dial stopped");
+            close_tunnel(vpn, None).await;
+            return;
+        }
+        Some(Ok(r)) => r,
+        Some(Err(e)) => {
+            send_connect_error(&tx, e.to_string()).await;
+            close_tunnel(vpn, None).await;
+            return;
+        }
+    };
+
+    let cancel = result.cancel;
+    let transport = result.transport;
+
+    // Hardcode keepalive to 20s
+    result
+        .keepalive_knob
+        .store(KEEPALIVE_SECS, Ordering::Relaxed);
+    if let Some(w) = result.keepalive_waker.lock().unwrap().take() {
+        w.wake();
+    }
+
+    let Some(vpn) = vpn else {
+        // No tunnel on this platform: register the session so the control
+        // API round-trips, and hold the transport until the session ends.
+        let Some(handle) = sessions.insert_connect(ConnectSession {
+            cancel: cancel.clone(),
+            traffic,
+        }) else {
+            info!("gRPC Connect: service shutting down, aborting new session");
+            cancel.cancel();
+            return;
+        };
+        let _ = tx
+            .send(Ok(ConnectEvent {
+                event: Some(connect_event::Event::Connected(ConnectConnected { handle })),
+            }))
+            .await;
+        tokio::select! {
+            _ = tx.closed() => info!("connect {} client disconnected — tearing down", handle),
+            _ = cancel.cancelled() => {}
+        }
+        sessions.remove_connect(handle);
+        cancel.cancel();
+        drop(transport);
+        return;
+    };
+
+    // Phase 2: the session is up and its sockets are protected — now point
+    // the host at the tunnel.
+    let tun = vpn.get();
+    match tun.activate() {
+        Ok(act) => info!(
+            "tunnel up on {} ({}/{}{}), MTU {}: routes [{}], resolver [{}]{}",
+            tun.tun_name(),
+            tun.options().tun_addr,
+            tun.options().tun_prefix,
+            tun.options()
+                .tun_addr6
+                .map(|(a, p)| format!(", {a}/{p}"))
+                .unwrap_or_default(),
+            tun.current_mtu(),
+            act.routes
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            act.dns
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            act.dns_method
+                .map(|m| format!(" via {m}"))
+                .unwrap_or_default(),
+        ),
+        Err(e) => error!(
+            "route/resolver setup failed (tunnel will run without routing): {}",
+            e
+        ),
+    }
+    let pump_handle = match tun.pump_handle() {
+        Ok(h) => h,
+        Err(e) => {
+            error!("tunnel pump: {}", e);
+            send_connect_error(&tx, e).await;
+            cancel.cancel();
+            close_tunnel(Some(vpn), None).await;
+            return;
+        }
+    };
+
+    // The packet pump. It ends when the transport does or when the
+    // adapter's session is shut (`close_tunnel`), and ended so it has joined
+    // its threads, which hold that session: it is not cut short on the
+    // session's cancel, so that the teardown can wait for it.
+    let pump = tokio::spawn(async move {
+        info!("Tunnel task starting");
+        match spora_vpn::run_pump(transport, pump_handle).await {
+            Ok(()) => info!("Tunnel task exited normally"),
+            Err(e) => error!("Tunnel task error: {}", e),
+        }
+    });
+
+    let Some(handle) = sessions.insert_connect(ConnectSession {
+        cancel: cancel.clone(),
+        traffic,
+    }) else {
+        info!("gRPC Connect: service shutting down, tearing down new tunnel");
+        cancel.cancel();
+        close_tunnel(Some(vpn), Some(pump)).await;
+        return;
+    };
+
+    let _ = tx
+        .send(Ok(ConnectEvent {
+            event: Some(connect_event::Event::Connected(ConnectConnected { handle })),
+        }))
+        .await;
+
+    // Tie the tunnel to the event stream (as `share` does): a UI that
+    // crashed or was closed must not leave the host's traffic routing into
+    // a dead tunnel. Disconnect and the service's stop cancel the session.
+    tokio::select! {
+        _ = tx.closed() => info!("connect {} client disconnected — tearing down tunnel", handle),
+        _ = cancel.cancelled() => info!("connect {} ended — tearing down tunnel", handle),
+    }
+    sessions.remove_connect(handle);
+    cancel.cancel();
+    close_tunnel(Some(vpn), Some(pump)).await;
+}
+
 /// Every call first goes through [`Users::enter`]: it is the caller's state
 /// (their [`Backend`]) the call works on, and a caller who is not the user
 /// served is refused before anything else happens.
@@ -78,6 +344,8 @@ pub struct SporaService {
     sessions: Arc<SessionStore>,
     users: Arc<Users>,
     shutdown: Arc<tokio::sync::Notify>,
+    /// The one tunnel adapter's slot, for every Connect.
+    adapters: Arc<AdapterSlot>,
 }
 
 impl SporaService {
@@ -90,6 +358,7 @@ impl SporaService {
             sessions,
             users,
             shutdown,
+            adapters: Arc::new(AdapterSlot::new()),
         }
     }
 
@@ -448,225 +717,15 @@ impl Spora for SporaService {
         }
 
         let (tx, rx) = mpsc::channel(16);
-        let sessions = self.sessions.clone();
-
-        tokio::spawn(async move {
-            let _live = sessions.track();
-            if tx.is_closed() {
-                // Stopped before this task ran: no adapter to make.
-                info!("gRPC Connect: client went away before the dial");
-                return;
-            }
-            // Phase 1: the tunnel interface exists with its address and MTU
-            // but no routes, so the relay dial and the STUN queries use the
-            // normal network — spora-vpn's two-phase bring-up, the same as
-            // `spora use` and the Android client. A Linux dev build has no
-            // TUN; the session then runs without a tunnel so the control API
-            // can still be exercised.
-            let vpn = match tunnel_options().and_then(spora_vpn::Session::setup) {
-                Ok(s) => Some(Arc::new(s)),
-                Err(e) => {
-                    info!("TUN setup skipped/failed: {}", e);
-                    None
-                }
-            };
-            let traffic = TrafficHistory::new();
-            let mut config = spora_core::Config {
-                record: Some(backend.record_config()),
-                traffic: Some(traffic.clone()),
-                ..spora_core::Config::default()
-            };
-            if let Some(s) = &vpn {
-                // Every outer socket (relay, STUN, punched peer) is bound to
-                // the uplink, so nothing loops into the tunnel whatever the
-                // routes say.
-                config.protector = s.protector();
-            }
-            config.mtu_callback = spora_vpn::mtu_callback(vpn.as_ref(), |event| match event {
-                spora_vpn::MtuEvent::Reported(mtu) => info!("path MTU budget reported: {}", mtu),
-                spora_vpn::MtuEvent::Applied(mtu) => info!("TUN MTU set to {}", mtu),
-                spora_vpn::MtuEvent::Failed { reported, error } => {
-                    error!("could not apply MTU {}: {}", reported, error)
-                }
-            });
-            config.event_hook =
-                spora_vpn::event_hook(vpn.as_ref(), |event| info!("tunnel event: {:?}", event));
-
-            let result = match dial_unless_closed(url, &config, &tx).await {
-                // The UI stopped (it dropped the stream) while the relay
-                // dial ran: the dial went with its future, and `vpn` goes
-                // with this task, before any route or resolver pointed at it.
-                None => {
-                    info!("gRPC Connect: client went away while dialing — dial stopped");
-                    return;
-                }
-                Some(Ok(r)) => r,
-                Some(Err(e)) => {
-                    let _ = tx
-                        .send(Ok(ConnectEvent {
-                            event: Some(connect_event::Event::Error(ConnectError {
-                                message: e.to_string(),
-                            })),
-                        }))
-                        .await;
-                    return;
-                }
-            };
-
-            let cancel = result.cancel;
-            let transport = result.transport;
-
-            // Hardcode keepalive to 20s
-            result
-                .keepalive_knob
-                .store(KEEPALIVE_SECS, Ordering::Relaxed);
-            if let Some(w) = result.keepalive_waker.lock().unwrap().take() {
-                w.wake();
-            }
-
-            let Some(vpn) = vpn else {
-                // No tunnel on this platform: register the session so the
-                // control API round-trips, and hold the transport until the
-                // client goes away.
-                let task = tokio::spawn(async move {
-                    let _transport = transport;
-                    std::future::pending::<()>().await;
-                });
-                let session_cancel = cancel.clone();
-                let handle = match sessions.insert_connect(ConnectSession {
-                    cancel,
-                    task,
-                    vpn: None,
-                    traffic,
-                }) {
-                    Some(h) => h,
-                    None => {
-                        info!("gRPC Connect: service shutting down, aborting new session");
-                        session_cancel.cancel();
-                        return;
-                    }
-                };
-                let _ = tx
-                    .send(Ok(ConnectEvent {
-                        event: Some(connect_event::Event::Connected(ConnectConnected { handle })),
-                    }))
-                    .await;
-                tokio::select! {
-                    _ = tx.closed() => {
-                        if let Some(s) = sessions.remove_connect(handle) {
-                            info!("connect {} client disconnected — tearing down", handle);
-                            s.cancel.cancel();
-                            s.task.abort();
-                        }
-                    }
-                    _ = session_cancel.cancelled() => {}
-                }
-                return;
-            };
-
-            // Phase 2: the session is up and its sockets are protected — now
-            // point the host at the tunnel.
-            match vpn.activate() {
-                Ok(act) => info!(
-                    "tunnel up on {} ({}/{}{}), MTU {}: routes [{}], resolver [{}]{}",
-                    vpn.tun_name(),
-                    vpn.options().tun_addr,
-                    vpn.options().tun_prefix,
-                    vpn.options()
-                        .tun_addr6
-                        .map(|(a, p)| format!(", {a}/{p}"))
-                        .unwrap_or_default(),
-                    vpn.current_mtu(),
-                    act.routes
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    act.dns
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    act.dns_method
-                        .map(|m| format!(" via {m}"))
-                        .unwrap_or_default(),
-                ),
-                Err(e) => error!(
-                    "route/resolver setup failed (tunnel will run without routing): {}",
-                    e
-                ),
-            }
-            let pump_handle = match vpn.pump_handle() {
-                Ok(h) => h,
-                Err(e) => {
-                    error!("tunnel pump: {}", e);
-                    let _ = tx
-                        .send(Ok(ConnectEvent {
-                            event: Some(connect_event::Event::Error(ConnectError { message: e })),
-                        }))
-                        .await;
-                    cancel.cancel();
-                    return;
-                }
-            };
-
-            // Spawn tunnel bridge task
-            let tunnel_cancel = cancel.clone();
-            let task = tokio::spawn(async move {
-                info!("Tunnel task starting");
-                tokio::select! {
-                    result = spora_vpn::run_pump(transport, pump_handle) => {
-                        match result {
-                            Ok(()) => info!("Tunnel task exited normally"),
-                            Err(e) => error!("Tunnel task error: {}", e),
-                        }
-                    }
-                    _ = tunnel_cancel.cancelled() => {
-                        info!("Tunnel task cancelled");
-                    }
-                }
-            });
-
-            let session_cancel = cancel.clone();
-            let handle = match sessions.insert_connect(ConnectSession {
-                cancel,
-                task,
-                vpn: Some(vpn),
-                traffic,
-            }) {
-                Some(h) => h,
-                None => {
-                    // Service is shutting down. Dropping the session above
-                    // dropped its spora-vpn session, already undoing the
-                    // routes and resolver we just installed; cancel the
-                    // tunnel task and end.
-                    info!("gRPC Connect: service shutting down, tearing down new tunnel");
-                    session_cancel.cancel();
-                    return;
-                }
-            };
-
-            let _ = tx
-                .send(Ok(ConnectEvent {
-                    event: Some(connect_event::Event::Connected(ConnectConnected { handle })),
-                }))
-                .await;
-
-            // Tie the tunnel to the event stream (see share() above): a UI
-            // that crashed or was closed must not leave the host's traffic
-            // routing into a dead tunnel. Dropping the session also drops its
-            // spora-vpn session, which undoes the routes and resolver.
-            tokio::select! {
-                _ = tx.closed() => {
-                    if let Some(s) = sessions.remove_connect(handle) {
-                        info!("connect {} client disconnected — tearing down tunnel", handle);
-                        s.cancel.cancel();
-                        s.task.abort();
-                    }
-                }
-                _ = session_cancel.cancelled() => {}
-            }
-        });
+        tokio::spawn(run_connect(
+            self.sessions.clone(),
+            self.adapters.clone(),
+            Some(backend.record_config()),
+            url,
+            tx,
+            || tunnel_options().and_then(spora_vpn::Session::setup),
+            TUNNEL_REQUIRED,
+        ));
 
         Ok(Response::new(ReceiverStream::new(rx)))
     }
@@ -701,9 +760,9 @@ impl Spora for SporaService {
             .sessions
             .remove_connect(handle)
             .ok_or_else(|| Status::not_found("invalid connect handle"))?;
+        // Its Connect task tears the tunnel down: routes and resolver
+        // undone, adapter removed.
         session.cancel.cancel();
-        session.task.abort();
-        // session.vpn dropped here → routes and resolver undone, adapter closed
 
         Ok(Response::new(DisconnectResponse {}))
     }
@@ -1151,5 +1210,89 @@ mod tests {
         let dialed =
             dial_unless_closed(link(&format!("tcptls/127.0.0.1:{port}")), &config, &tx).await;
         assert!(matches!(dialed, Some(Err(_))));
+    }
+
+    /// A relay on loopback that never answers: a dial to it would run for
+    /// the whole timeout.
+    fn silent_relay() -> (std::net::UdpSocket, Url) {
+        let relay = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let url = link(&format!("127.0.0.1:{}", relay.local_addr().unwrap().port()));
+        (relay, url)
+    }
+
+    /// On Windows an adapter that cannot be made (the last session's still
+    /// there, no wintun.dll, ...) is the Connect's error: the UI is never
+    /// told Connected with the host's traffic outside the tunnel. No dial
+    /// follows, and the adapter's slot is free again.
+    #[tokio::test]
+    async fn a_tunnel_that_cannot_be_set_up_fails_the_connect() {
+        let (_relay, url) = silent_relay();
+        let sessions = Arc::new(SessionStore::new());
+        let adapters = Arc::new(AdapterSlot::new());
+        let (tx, mut rx) = mpsc::channel(16);
+        let started = Instant::now();
+        run_connect(
+            sessions.clone(),
+            adapters.clone(),
+            None,
+            url,
+            tx,
+            || Err("cannot create the wintun adapter (the name is taken)".into()),
+            true,
+        )
+        .await;
+        assert!(started.elapsed() < Duration::from_secs(1), "it dialed");
+        let mut events = Vec::new();
+        while let Some(event) = rx.recv().await {
+            events.push(event.unwrap().event);
+        }
+        match events.as_slice() {
+            [Some(connect_event::Event::Error(e))] => {
+                assert!(e.message.contains("the name is taken"), "{}", e.message)
+            }
+            other => panic!("expected one error, got {other:?}"),
+        }
+        assert!(sessions.idle(Duration::from_millis(10)).await);
+        assert!(
+            adapters.take(Duration::from_millis(10)).await.is_some(),
+            "the failed Connect kept the adapter's slot"
+        );
+    }
+
+    /// Stop then Connect: the new Connect makes its adapter only once the
+    /// last session's is gone.
+    #[tokio::test]
+    async fn a_connect_makes_its_adapter_once_the_last_is_gone() {
+        use std::sync::atomic::AtomicBool;
+        let (_relay, url) = silent_relay();
+        let adapters = Arc::new(AdapterSlot::new());
+        let last = adapters.take(Duration::from_secs(1)).await;
+        let last_gone = Arc::new(AtomicBool::new(false));
+        let gone = last_gone.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            gone.store(true, Ordering::SeqCst);
+            drop(last);
+        });
+        let made_after = Arc::new(AtomicBool::new(false));
+        let made = made_after.clone();
+        let (tx, _rx) = mpsc::channel(16);
+        run_connect(
+            Arc::new(SessionStore::new()),
+            adapters,
+            None,
+            url,
+            tx,
+            move || {
+                made.store(last_gone.load(Ordering::SeqCst), Ordering::SeqCst);
+                Err("stop here".into())
+            },
+            true,
+        )
+        .await;
+        assert!(
+            made_after.load(Ordering::SeqCst),
+            "the adapter was made while the last one was still there"
+        );
     }
 }

@@ -1,3 +1,4 @@
+mod adapter;
 mod backend;
 mod paths;
 #[cfg(windows)]
