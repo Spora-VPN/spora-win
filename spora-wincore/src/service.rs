@@ -49,6 +49,28 @@ fn tunnel_options() -> Result<spora_vpn::Options, String> {
     )
 }
 
+/// The relay dial of a Connect, given up the moment its client goes away:
+/// `None` once `tx`'s stream is dropped (the UI's Stop), else the dial's
+/// result. The dial takes seconds when a relay address answers nothing, and
+/// one left to finish would still authenticate to the share, which serves
+/// one session at a time and takes the newest: it would knock off whatever
+/// connection the user had made since, and this session would point the
+/// host's routes and resolver at a tunnel nobody wants before noticing the
+/// stream was gone. Dropped, the dial ends where it is (its QUIC handshake
+/// closed, the share's secret unsent if it was not sent yet) and its record
+/// closes `never_connected`.
+async fn dial_unless_closed<T>(
+    url: Url,
+    config: &spora_core::Config,
+    tx: &mpsc::Sender<T>,
+) -> Option<Result<spora_core::ConnectResult, String>> {
+    tokio::select! {
+        biased;
+        () = tx.closed() => None,
+        r = spora_core::connect(url, config) => Some(r),
+    }
+}
+
 /// Every call first goes through [`Users::enter`]: it is the caller's state
 /// (their [`Backend`]) the call works on, and a caller who is not the user
 /// served is refused before anything else happens.
@@ -430,6 +452,11 @@ impl Spora for SporaService {
 
         tokio::spawn(async move {
             let _live = sessions.track();
+            if tx.is_closed() {
+                // Stopped before this task ran: no adapter to make.
+                info!("gRPC Connect: client went away before the dial");
+                return;
+            }
             // Phase 1: the tunnel interface exists with its address and MTU
             // but no routes, so the relay dial and the STUN queries use the
             // normal network — spora-vpn's two-phase bring-up, the same as
@@ -465,9 +492,16 @@ impl Spora for SporaService {
             config.event_hook =
                 spora_vpn::event_hook(vpn.as_ref(), |event| info!("tunnel event: {:?}", event));
 
-            let result = match spora_core::connect(url, &config).await {
-                Ok(r) => r,
-                Err(e) => {
+            let result = match dial_unless_closed(url, &config, &tx).await {
+                // The UI stopped (it dropped the stream) while the relay
+                // dial ran: the dial went with its future, and `vpn` goes
+                // with this task, before any route or resolver pointed at it.
+                None => {
+                    info!("gRPC Connect: client went away while dialing — dial stopped");
+                    return;
+                }
+                Some(Ok(r)) => r,
+                Some(Err(e)) => {
                     let _ = tx
                         .send(Ok(ConnectEvent {
                             event: Some(connect_event::Event::Error(ConnectError {
@@ -1065,4 +1099,57 @@ fn export_report(
     });
     let _ = std::fs::remove_file(&out);
     data
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// A link to the share behind `relay` (any 44 bytes after the version
+    /// byte make a token).
+    fn link(relay: &str) -> Url {
+        Url::parse(&format!(
+            "https://example.invalid/s/AQ{}?r={relay}",
+            "A".repeat(58)
+        ))
+        .unwrap()
+    }
+
+    /// The UI's Stop while the relay dial runs: the dial ends then and
+    /// there, not when its relay's timeout would have ended it.
+    #[tokio::test]
+    async fn a_dial_ends_when_its_client_goes_away() {
+        // A relay on loopback that never answers (never read, so not even
+        // a refusal): left alone, its dial runs for the whole timeout.
+        let relay = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let port = relay.local_addr().unwrap().port();
+        let config = spora_core::Config::default();
+        let (tx, rx) = mpsc::channel::<()>(1);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(rx);
+        });
+        let started = Instant::now();
+        let dialed = dial_unless_closed(link(&format!("127.0.0.1:{port}")), &config, &tx).await;
+        let took = started.elapsed();
+        assert!(dialed.is_none(), "the dial was not given up");
+        assert!(took < Duration::from_secs(1), "given up after {took:?}");
+    }
+
+    /// With its client still there, a dial ends as the dial does.
+    #[tokio::test]
+    async fn a_dial_with_its_client_there_has_its_own_ending() {
+        // A TCP relay port nobody listens on: refused at once.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let config = spora_core::Config::default();
+        let (tx, _rx) = mpsc::channel::<()>(1);
+        let dialed =
+            dial_unless_closed(link(&format!("tcptls/127.0.0.1:{port}")), &config, &tx).await;
+        assert!(matches!(dialed, Some(Err(_))));
+    }
 }
