@@ -3,4 +3,4 @@
 # (../../spora/spora-core, ../../spora/spora-vpn), so ci.yml checks the core
 # repo out as a sibling at exactly this ref. Bump it when the client needs
 # newer core APIs.
-a1ce78a186cc5e22aacbb73692f5269b34e499e6
+93cec112172b71f04c84ecdbee496b23388a548b

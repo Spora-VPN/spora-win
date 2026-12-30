@@ -1094,12 +1094,10 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
             connect_event::Event::Error(err) => {
                 log::error!("Connect error: {}", err.message);
                 let label = s.label(Role::Use, &id);
-                s.set_error(&id, "Couldn't connect.", err.message.clone());
+                let (friendly, toast_text) = connect_error_text(err.code, &label);
+                s.set_error(&id, friendly, err.message.clone());
                 drop(s);
-                toast::show(
-                    "Couldn't connect",
-                    &format!("Couldn't connect via «{label}»."),
-                );
+                toast::show("Couldn't connect", &toast_text);
                 ended_in_error = true;
                 break;
             }
@@ -1327,6 +1325,35 @@ fn make_link(ctx: &Ctx, app: &AppWindow, replace: Option<String>) {
         drop(s);
         ctx2.refresh();
     });
+}
+
+/// The link asks for a newer Spora than this one.
+const APP_OUTDATED: &str =
+    "This link needs a newer version of Spora. Update the app and try again.";
+/// The sharer answered and runs an older Spora than the link lets it.
+const SHARER_OUTDATED: &str = "The device that shares this connection has an older version of \
+     Spora. Ask whoever sent you the link to update Spora there.";
+
+/// What a failed connect says in the window and in its toast, by the
+/// service's code for it: the two failures only an update settles say whose
+/// update, everything else is "couldn't connect".
+fn connect_error_text(code: i32, label: &str) -> (&'static str, String) {
+    if code == ConnectErrorCode::AppOutdated as i32 {
+        (
+            APP_OUTDATED,
+            format!("«{label}» needs a newer version of Spora. Update Spora and try again."),
+        )
+    } else if code == ConnectErrorCode::SharerOutdated as i32 {
+        (
+            SHARER_OUTDATED,
+            format!("«{label}» is shared from an older version of Spora, which has to be updated there."),
+        )
+    } else {
+        (
+            "Couldn't connect.",
+            format!("Couldn't connect via «{label}»."),
+        )
+    }
 }
 
 /// The share's error says its link no longer works (the device identity was
@@ -2248,6 +2275,22 @@ fn launch_wincore() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_connect_error_only_an_update_settles_says_whose() {
+        let (app, toast) = connect_error_text(ConnectErrorCode::AppOutdated as i32, "Dana");
+        assert_eq!(app, APP_OUTDATED);
+        assert!(toast.contains("«Dana»") && toast.contains("Update Spora"), "{toast}");
+        let (sharer, toast) = connect_error_text(ConnectErrorCode::SharerOutdated as i32, "Dana");
+        assert_eq!(sharer, SHARER_OUTDATED);
+        assert!(toast.contains("«Dana»") && toast.contains("older version"), "{toast}");
+        // Any other code, one a later service adds included.
+        for code in [ConnectErrorCode::Unspecified as i32, 99] {
+            let (other, toast) = connect_error_text(code, "Dana");
+            assert_eq!(other, "Couldn't connect.");
+            assert_eq!(toast, "Couldn't connect via «Dana».");
+        }
+    }
 
     #[test]
     fn url_forms_normalise() {

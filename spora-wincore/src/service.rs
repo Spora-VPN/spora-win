@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use log::{error, info, warn};
-use spora_core::identity::{Credential, IDENTITY_MISMATCH, Share};
+use spora_core::identity::{Credential, IDENTITY_MISMATCH, PEER_OUTDATED, Share, TOO_NEW};
 use spora_core::traffic::TrafficHistory;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -96,11 +96,26 @@ async fn dial_unless_closed<T>(
 }
 
 async fn send_connect_error(tx: &mpsc::Sender<Result<ConnectEvent, Status>>, message: String) {
+    let code = connect_error_code(&message) as i32;
     let _ = tx
         .send(Ok(ConnectEvent {
-            event: Some(connect_event::Event::Error(ConnectError { message })),
+            event: Some(connect_event::Event::Error(ConnectError { message, code })),
         }))
         .await;
+}
+
+/// What a failed connect is to the user, from the words the core puts in
+/// its error for the two failures only a newer Spora settles: on this
+/// device (the link asks for more than this build speaks) or on the
+/// sharing one (the sharer answered and is outdated).
+fn connect_error_code(message: &str) -> ConnectErrorCode {
+    if message.contains(TOO_NEW) {
+        ConnectErrorCode::AppOutdated
+    } else if message.contains(PEER_OUTDATED) {
+        ConnectErrorCode::SharerOutdated
+    } else {
+        ConnectErrorCode::Unspecified
+    }
 }
 
 /// Tear a tunnel down in order: the host's routes and resolver undone and
@@ -1173,6 +1188,32 @@ mod tests {
             "A".repeat(58)
         ))
         .unwrap()
+    }
+
+    /// The two failures a newer Spora settles reach the UI by code, read
+    /// from the words the core puts in its error; a link this build is too
+    /// old for is refused before any dial.
+    #[tokio::test]
+    async fn connect_errors_a_new_version_settles_have_codes() {
+        assert_eq!(
+            connect_error_code(&format!("initial dial: {PEER_OUTDATED}: before generation 1")),
+            ConnectErrorCode::SharerOutdated
+        );
+        assert_eq!(
+            connect_error_code("initial dial: handshake timed out"),
+            ConnectErrorCode::Unspecified
+        );
+        // Version 3 of the link, which this build does not read.
+        let newer = Url::parse(&format!(
+            "https://example.invalid/s/Aw{}?r=127.0.0.1:9",
+            "A".repeat(58)
+        ))
+        .unwrap();
+        let err = spora_core::connect(newer, &spora_core::Config::default())
+            .await
+            .err()
+            .expect("refused");
+        assert_eq!(connect_error_code(&err), ConnectErrorCode::AppOutdated, "{err}");
     }
 
     /// The UI's Stop while the relay dial runs: the dial ends then and

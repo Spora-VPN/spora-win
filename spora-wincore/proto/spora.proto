@@ -317,8 +317,19 @@ message Disconnected {
   string reason = 1;
 }
 
+enum ConnectErrorCode {
+  CONNECT_ERROR_CODE_UNSPECIFIED = 0;
+  // The link was made by a newer Spora than this one: the link is fine,
+  // this app needs an update.
+  CONNECT_ERROR_CODE_APP_OUTDATED = 1;
+  // The sharer answered and runs an older Spora than the link lets it: the
+  // app on the sharing device needs an update, trying again does not help.
+  CONNECT_ERROR_CODE_SHARER_OUTDATED = 2;
+}
+
 message ConnectError {
   string message = 1;
+  ConnectErrorCode code = 2;
 }
 
 // --- Disconnect ---

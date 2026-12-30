@@ -25,7 +25,15 @@ code, docs and commit messages. Three crates:
   GUID, so a Connect makes its own only once the last one is gone
   (`src/adapter.rs`, bounded wait), and on Windows an adapter that cannot
   be made is the Connect's error, never Connected without a tunnel (Linux
-  dev builds, with no adapter, run without one). It links the core's
+  dev builds, with no adapter, run without one). A Connect's error carries
+  a `ConnectErrorCode` beside its text for the two failures that only a
+  newer Spora settles, read from the core's markers in its error
+  (`identity::TOO_NEW`, `identity::PEER_OUTDATED`): `APP_OUTDATED` (the
+  link was made by a newer Spora than this one) and `SHARER_OUTDATED` (the
+  sharing device runs an older one). The UI shows its own sentence for
+  each (`connect_error_text`) and "Couldn't connect." for everything else,
+  as before.
+  It links the core's
   `spora-service` like the CLI does: the device identity, Spora-managed relays, the diagnostic log, connection records,
   telemetry and bug reports, all of it per Windows user, one user served at
   a time (see "Relays, shares and telemetry" below). Each user's connection
