@@ -5544,7 +5544,7 @@ checksum = "7a2d987857b319362043e95f5353c0535c1f58eec5336fdfcf626430af7def58"
 
 [[package]]
 name = "relay-client"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "log",
  "ring",
@@ -6395,7 +6395,7 @@ dependencies = [
 
 [[package]]
 name = "spora-core"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -6429,7 +6429,7 @@ dependencies = [
 
 [[package]]
 name = "spora-service"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -6444,7 +6444,7 @@ dependencies = [
 
 [[package]]
 name = "spora-vpn"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "futures-util",
  "libc",
@@ -6459,7 +6459,7 @@ dependencies = [
 
 [[package]]
 name = "spora-wincore"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "env_logger",
@@ -6486,11 +6486,11 @@ dependencies = [
 
 [[package]]
 name = "spora-winlog"
-version = "0.3.7"
+version = "0.4.0"
 
 [[package]]
 name = "spora-winui"
-version = "0.3.7"
+version = "0.4.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
