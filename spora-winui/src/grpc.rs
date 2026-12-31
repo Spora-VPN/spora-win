@@ -7,6 +7,7 @@ pub mod proto {
     tonic::include_proto!("spora");
 }
 
+use crate::i18n::tr;
 use proto::spora_client::SporaClient;
 use proto::*;
 
@@ -60,6 +61,21 @@ pub struct GrpcClient {
     /// The last answer was a refusal: the service serves another Windows
     /// user (one at a time).
     refused: Arc<AtomicBool>,
+}
+
+/// `error` as the user is to see it: the service's refusals in the UI's
+/// language; anything else is the underlying message, which stays English
+/// (it is for whoever is asked for help). Logs take `error` itself.
+pub fn shown(error: &str) -> &str {
+    if error.starts_with("Spora is in use by another Windows user") {
+        tr(
+            "Spora is in use by another Windows user on this PC. It is available again once they quit Spora or sign out.",
+        )
+    } else if error.starts_with("Spora could not tell which Windows user") {
+        tr("Spora could not tell which Windows user is asking.")
+    } else {
+        error
+    }
 }
 
 impl GrpcClient {

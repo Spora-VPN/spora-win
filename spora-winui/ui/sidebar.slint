@@ -3,7 +3,7 @@
 // two entry actions at the foot.
 
 import { Theme, ConnectionItem, StatusLine } from "theme.slint";
-import { MicroLabel, StatusText, StatusShape, Tone, PlusIcon, SlidersIcon, DownloadIcon, BodySmText, Lockup } from "components.slint";
+import { MicroLabel, OneLine, ShapeCell, StatusShape, Tone, PlusIcon, SlidersIcon, DownloadIcon, BodySmText, Lockup } from "components.slint";
 
 /// One list row: name ellipsizes before the shape (the dot never clips).
 component SidebarRow inherits Rectangle {
@@ -28,20 +28,16 @@ component SidebarRow inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
-        alignment: space-between;
-        Text {
+        alignment: shape == "" ? Theme.at-start : LayoutAlignment.space-between;
+        if shape != "" && Theme.rtl : ShapeCell { shape: root.shape; }
+        OneLine {
             text: item.label;
             font-size: 13px;
             font-weight: selected ? 600 : 500;
             color: (item.status == "inactive" && !selected) ? Theme.text-muted : Theme.text-primary;
-            overflow: elide;
-            vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        if shape != "" : Rectangle {
-            width: 8px;
-            StatusShape { state: shape; y: (parent.height - self.height) / 2; }
-        }
+        if shape != "" && !Theme.rtl : ShapeCell { shape: root.shape; }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -55,7 +51,7 @@ component SectionHeader inherits VerticalLayout {
     padding-right: 18px;
     padding-top: 20px;
     padding-bottom: 8px;
-    MicroLabel { text: root.text; height: 12px; }
+    MicroLabel { text: root.text; height: Theme.micro-height; }
 }
 
 component EmptyHint inherits VerticalLayout {
@@ -63,14 +59,22 @@ component EmptyHint inherits VerticalLayout {
     padding-right: 20px;
     padding-top: 9px;
     padding-bottom: 9px;
-    BodySmText { text: "Nothing here yet."; }
+    BodySmText { text: @tr("Nothing here yet."); }
+}
+
+component FooterIcon inherits Rectangle {
+    in property <string> icon;
+    width: 14px;
+    if root.icon == "plus" : PlusIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
+    if root.icon == "sliders" : SlidersIcon { size: 15px; weight: 1.5px; x: -0.5px; y: (parent.height - self.height) / 2; }
+    if root.icon == "download" : DownloadIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
 }
 
 component FooterAction inherits Rectangle {
     in property <string> label;
     in property <string> icon: "plus";   // "plus" | "sliders" | "download"
     in property <bool> selected;
-    /// A diamond at the right: something here needs the user (no relays).
+    /// A diamond at the row's end: something here needs the user (no relays).
     in property <bool> alert;
     callback clicked();
     height: 34px;
@@ -85,24 +89,19 @@ component FooterAction inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 9px;
-        Rectangle {
-            width: 14px;
-            if root.icon == "plus" : PlusIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
-            if root.icon == "sliders" : SlidersIcon { size: 15px; weight: 1.5px; x: -0.5px; y: (parent.height - self.height) / 2; }
-            if root.icon == "download" : DownloadIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
-        }
+        if root.alert && Theme.rtl : ShapeCell { shape: "error"; }
+        if !Theme.rtl : FooterIcon { icon: root.icon; }
         Text {
             text: root.label;
             font-size: 12.5px;
             font-weight: root.selected ? 600 : 500;
             color: Theme.text-primary;
             vertical-alignment: center;
+            horizontal-alignment: Theme.text-start;
             horizontal-stretch: 1;
         }
-        if root.alert : Rectangle {
-            width: 8px;
-            StatusShape { state: "error"; y: (parent.height - self.height) / 2; }
-        }
+        if Theme.rtl : FooterIcon { icon: root.icon; }
+        if root.alert && !Theme.rtl : ShapeCell { shape: "error"; }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -136,8 +135,9 @@ export component Sidebar inherits Rectangle {
         // rendered window, both sets of capitals centre on row 27.
         HorizontalLayout {
             padding-left: 18px;
+            padding-right: 18px;
             padding-top: 12px;
-            alignment: start;
+            alignment: Theme.at-start;
             height: 35px;
             Lockup { mark: 20px; }
         }
@@ -156,23 +156,22 @@ export component Sidebar inherits Rectangle {
             // sentence, 11.5px sans with its 1.3 line height, needs 16.
             for line in status-lines : HorizontalLayout {
                 spacing: 6px;
-                height: line.tone == "error" ? 16px : 14px;
-                if line.shape != "" : Rectangle {
-                    width: 8px;
-                    StatusShape { state: line.shape; y: (parent.height - self.height) / 2; }
-                }
-                if line.tone != "error" : StatusText {
+                height: Theme.rtl ? 18px : line.tone == "error" ? 16px : 14px;
+                if line.shape != "" && !Theme.rtl : ShapeCell { shape: line.shape; }
+                if line.tone != "error" : OneLine {
                     text: line.text;
+                    font-family: Theme.font-label;
+                    font-size: Theme.status-size;
+                    font-weight: 500;
+                    letter-spacing: Theme.tracking(0.6px);
                     color: Tone.color(line.tone);
-                    overflow: elide;
                 }
-                if line.tone == "error" : Text {
+                if line.tone == "error" : OneLine {
                     text: line.text;
                     font-size: 11.5px;
                     color: Theme.error;
-                    vertical-alignment: center;
-                    overflow: elide;
                 }
+                if line.shape != "" && Theme.rtl : ShapeCell { shape: line.shape; }
             }
         }
 
@@ -180,7 +179,7 @@ export component Sidebar inherits Rectangle {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
-                SectionHeader { text: "MY SHARES"; }
+                SectionHeader { text: @tr("MY SHARES"); }
                 if shares.length == 0 : EmptyHint { }
                 VerticalLayout {
                     padding-left: 10px;
@@ -192,7 +191,7 @@ export component Sidebar inherits Rectangle {
                         clicked => { root.select("share", item.id); }
                     }
                 }
-                SectionHeader { text: "CONNECTIONS"; }
+                SectionHeader { text: @tr("CONNECTIONS"); }
                 if uses.length == 0 : EmptyHint { }
                 VerticalLayout {
                     padding-left: 10px;
@@ -213,8 +212,8 @@ export component Sidebar inherits Rectangle {
             padding: 10px;
             padding-bottom: 12px;
             spacing: 2px;
-            FooterAction { label: "Share your internet"; clicked => { root.share-new(); } }
-            FooterAction { label: "Connect via friend"; clicked => { root.connect-new(); } }
+            FooterAction { label: @tr("Share your internet"); clicked => { root.share-new(); } }
+            FooterAction { label: @tr("Connect via friend"); clicked => { root.connect-new(); } }
         }
         Rectangle { height: 1px; background: Theme.border-divider; }
         VerticalLayout {
@@ -228,7 +227,7 @@ export component Sidebar inherits Rectangle {
                 clicked => { root.open-update(); }
             }
             FooterAction {
-                label: "Settings";
+                label: @tr("Settings");
                 icon: "sliders";
                 selected: root.settings-selected;
                 alert: root.settings-alert;
@@ -237,9 +236,9 @@ export component Sidebar inherits Rectangle {
         }
     }
 
-    // Right hairline.
+    // The hairline on the detail pane's side.
     Rectangle {
-        x: parent.width - 1px;
+        x: Theme.rtl ? 0 : parent.width - 1px;
         width: 1px;
         background: Theme.border-hairline;
     }

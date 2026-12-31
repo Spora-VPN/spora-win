@@ -48,7 +48,7 @@ pub fn init() {
 pub fn show(title: &str, body: &str) {
     use tauri_winrt_notification::{Duration, Toast};
 
-    let (title, body) = (title.to_owned(), body.to_owned());
+    let (title, body) = (crate::i18n::native(title), crate::i18n::native(body));
     let spawned = std::thread::Builder::new()
         .name("spora-toast".into())
         .spawn(move || {

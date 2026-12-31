@@ -62,7 +62,9 @@ code, docs and commit messages. Three crates:
   resizing is Slint's own `resize-border-width`, and the DWM shadow plus
   Windows 11 corner rounding are applied to the winit window after show.
   Design tokens live in `ui/theme.slint`; IBM Plex
-  Sans/Mono are bundled from `ui/fonts/` (nothing may be fetched at runtime).
+  Sans/Mono, and Spora Sans Arabic for Arabic, are bundled from `ui/fonts/`
+  (nothing may be fetched at runtime). It speaks English, Spanish and
+  Arabic (see "Translations" below).
   The client keeps running in the notification area when its window is
   closed: `src/tray.rs` renders the tray icon (mono mark + state shape,
   theme-aware) and its native menu, `ui/flyout.slint` is the left-click
@@ -76,7 +78,7 @@ code, docs and commit messages. Three crates:
   on the design canvas. While a newer version is out, the sidebar's foot
   has an "Update to <version>" line above Settings, which opens the Updates
   tab.
-  `SPORA_UI_DEMO=states|share|empty|new|creating|banner|error|linklost|settings|relaydialog|telemetry|required|norelays|update`
+  `SPORA_UI_DEMO=states|share|empty|new|creating|banner|error|linklost|settings|relaydialog|removerelay|telemetry|required|norelays|update|connect|delete|rename`
   seeds every UI state without touching the service or the saved
   connections (`SPORA_UI_DEMO_TRAFFIC=download|idle` changes the made-up
   traffic of its activity strips from someone browsing), and
@@ -185,6 +187,55 @@ telemetry"). The Android client (`../spora-android`) is the reference UI.
   the service's registry `Environment` (`HKLM\SYSTEM\CurrentControlSet\
   Services\Spora`, REG_MULTI_SZ `SPORA_API=...`) before deploying a build
   that will register.
+
+## Translations
+
+The UI and the installer speak English, Spanish and Arabic; the service, its
+logs and the underlying error messages (the grey detail under an error,
+whatever `{}` a "Couldn't … {}" text ends with) stay English.
+
+- **One catalog per language**: `spora-winui/lang/<language>/LC_MESSAGES/
+  spora-winui.po`, plain gettext, keyed by the English. `build.rs` compiles
+  it into the exe twice, for the `.slint` files (`@tr("…")`, Slint's bundled
+  translations) and for Rust (`i18n::tr("…")`, `i18n::trf("… {}", &[&x])`,
+  `src/i18n.rs`). No gettext tool is needed to build, and no file is read at
+  run time.
+- **The language** is the first of the user's Windows display languages
+  there is a catalog for, else English; it is chosen once, at start.
+  `SPORA_UI_LANG=es|ar|en` overrides it (with `SPORA_UI_DEMO`, for
+  screenshots); Linux dev builds go by the locale.
+- **To add or change a text**: write the English as a string literal in
+  `@tr(…)`, `tr(…)` or `trf(…)` and the same English in every catalog. The
+  tests in `i18n.rs` fail for a message a catalog lacks or no longer needs,
+  an empty one, other placeholders, a lost `↑` `↓` `…` or arrow. A text the
+  service sends gets a code or is mapped where it is shown
+  (`connect_error_text`, `grpc::shown`, `settings::required_notice`), never
+  shown as it comes. Accessible labels, toasts and the tray menu are texts
+  like any other. Leave room: Spanish runs a third longer than English.
+- **To add a language**: a new catalog is all the UI needs, if IBM Plex has
+  its letters (Latin and Cyrillic). The installer needs a `MUI_LANGUAGE` in
+  `installer/spora.nsi` and a block in `installer/strings.nsh`. Share the
+  wording of the Android and macOS apps, and use Windows' own words for the
+  window controls.
+- **Right to left** (Arabic; `Theme.rtl`). Slint mirrors nothing, so the
+  layouts do it themselves: a row puts its cells in the other order
+  (`if !Theme.rtl : A {}` … `if Theme.rtl : A {}`), text and layouts align
+  to `Theme.text-start`/`text-end`/`at-start`/`at-end`, a one-line text that
+  may be cut is a `OneLine`. The sidebar is on the right and the window
+  controls on the left, as Windows has them. Left to right as ever: the
+  logo, the activity strip, links, addresses, device IDs, versions and
+  elapsed time (`Theme.font-mono`), and the tray's native menu. In an Arabic
+  text each `{}` and each Latin address sits between U+2068 or U+2066 and
+  U+2069, and a text that starts with either starts with U+200F.
+- **What Slint 1.15 gets wrong in Arabic** is made up for in two places, and
+  a test fails when Cargo.lock moves to other versions of its text stack:
+  the font is IBM Plex Sans Arabic changed by `tools/fonts/arabic.py` (else
+  digits beside Arabic vanish and vowel marks land upside down), and
+  `drawable` in `build.rs` puts an invisible mark before each word (else a
+  wrapped line loses its first letters). What Windows draws itself (the
+  tray's menu and tooltip, toasts) goes through `i18n::native`, which takes
+  the marks out and sets the text right to left. A name the user typed gets
+  no such marks: one with لا inside it can still lose letters where it wraps.
 
 ## Data and uninstall
 

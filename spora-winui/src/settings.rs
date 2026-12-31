@@ -13,12 +13,15 @@ use std::time::Duration;
 use slint::ComponentHandle as _;
 
 use super::grpc::proto::*;
+use super::grpc::shown;
+use super::i18n::{tr, trf};
 use super::{AppState, AppWindow, Banner, Ctx, OwnRelayItem, Pane, fmt_datetime, render};
 
 /// The share's link no longer works: the service's state (the device
 /// identity every share is served under) was reset.
-pub const LINK_RESET: &str =
-    "This link no longer works: Spora's data for this Windows user was reset.";
+pub fn link_reset() -> &'static str {
+    tr("This link no longer works: Spora's data for this Windows user was reset.")
+}
 
 const SUPPORT_MAIL: &str = "support@spora.to";
 
@@ -82,68 +85,72 @@ pub enum ReportState {
 pub fn make_share_error(code: i32, detail: &str) -> (String, bool) {
     match MakeShareError::try_from(code).unwrap_or(MakeShareError::Failed) {
         MakeShareError::NoRelays => (
-            "There are no relays to make a link with. Turn on Spora's relays or add your own in settings.".into(),
+            tr("There are no relays to make a link with. Turn on Spora's relays or add your own in settings.").into(),
             true,
         ),
         MakeShareError::RelaysUnreachable => (
-            "Couldn't get relays from Spora. Check your internet connection and try again.".into(),
+            tr("Couldn't get relays from Spora. Check your internet connection and try again.").into(),
             false,
         ),
         MakeShareError::NoSporaRelays => (
-            "Spora has no relays for you right now. Try again later, or add your own in settings.".into(),
+            tr("Spora has no relays for you right now. Try again later, or add your own in settings.").into(),
             true,
         ),
         MakeShareError::ServiceUnavailable => (
-            "Couldn't create a link: the Spora service can't open its data right now. Try again in a minute.".into(),
+            tr("Couldn't create a link: the Spora service can't open its data right now. Try again in a minute.").into(),
             false,
         ),
-        MakeShareError::Ok | MakeShareError::Failed => (format!("Couldn't create a link. {detail}"), false),
+        MakeShareError::Ok | MakeShareError::Failed => (trf("Couldn't create a link. {}", &[&detail]), false),
     }
 }
 
 fn address_error(code: i32) -> &'static str {
     match RelayAddressError::try_from(code).unwrap_or(RelayAddressError::Format) {
         RelayAddressError::Ok => "",
-        RelayAddressError::Format => "Enter it as host:port, for example relay.example.org:443.",
-        RelayAddressError::Protocol => {
-            "Unknown protocol. Use nz/ or tcptls/, or nothing for the default."
+        RelayAddressError::Format => {
+            tr("Enter it as host:port, for example relay.example.org:443.")
         }
-        RelayAddressError::Ipv6Brackets => "Put an IPv6 address in brackets: [2001:db8::1]:443.",
-        RelayAddressError::Port => "The port must be a number from 1 to 65535.",
-        RelayAddressError::Duplicate => "This relay is already on the list.",
-        RelayAddressError::Gone => "This relay was removed in the meantime.",
+        RelayAddressError::Protocol => {
+            tr("Unknown protocol. Use nz/ or tcptls/, or nothing for the default.")
+        }
+        RelayAddressError::Ipv6Brackets => {
+            tr("Put an IPv6 address in brackets: [2001:db8::1]:443.")
+        }
+        RelayAddressError::Port => tr("The port must be a number from 1 to 65535."),
+        RelayAddressError::Duplicate => tr("This relay is already on the list."),
+        RelayAddressError::Gone => tr("This relay was removed in the meantime."),
     }
 }
 
 /// The status line under "Use Spora's relays".
 fn spora_status(r: Option<&RelaySettings>, now_ms: u64) -> (&'static str, &'static str) {
-    const CHECKING: (&str, &str) = ("pending", "Checking…");
+    let checking = ("pending", tr("Checking…"));
     let Some(a) = r.and_then(|r| r.access.as_ref()) else {
-        return CHECKING;
+        return checking;
     };
     if !a.available {
         return (
             "error",
-            "Spora's relays aren't available right now. Spora will keep trying.",
+            tr("Spora's relays aren't available right now. Spora will keep trying."),
         );
     }
     if a.fetching {
-        return CHECKING;
+        return checking;
     }
     if a.token_expires_unix_ms > now_ms && !a.advised.is_empty() {
-        return ("active", "Ready.");
+        return ("active", tr("Ready."));
     }
     if !a.last_error.is_empty() || a.fetch_failed {
-        return ("error", "Couldn't reach Spora. Spora will keep trying.");
+        return ("error", tr("Couldn't reach Spora. Spora will keep trying."));
     }
     // The API answered, and gave no token (or no relays).
     if a.last_success_unix_ms > 0 {
         return (
             "error",
-            "Spora's relays aren't available to this PC right now.",
+            tr("Spora's relays aren't available to this PC right now."),
         );
     }
-    CHECKING
+    checking
 }
 
 fn never_fetched(r: &RelaySettings) -> bool {
@@ -195,12 +202,14 @@ pub fn push(app: &AppWindow, s: &mut AppState) {
     let (shape, text) = match t {
         Some(t) if !t.available => (
             "error",
-            "Telemetry isn't available right now. Spora will keep trying; a diagnostic report still works.",
+            tr(
+                "Telemetry isn't available right now. Spora will keep trying; a diagnostic report still works.",
+            ),
         ),
-        _ if st.switch_failed => ("error", "Couldn't change the setting. Try again."),
+        _ if st.switch_failed => ("error", tr("Couldn't change the setting. Try again.")),
         Some(t) if t.upload_enabled && !t.last_error.is_empty() => (
             "pending",
-            "The last upload didn't go through. Spora will try again.",
+            tr("The last upload didn't go through. Spora will try again."),
         ),
         _ => ("", ""),
     };
@@ -209,7 +218,7 @@ pub fn push(app: &AppWindow, s: &mut AppState) {
     app.set_device_id(t.map(|t| t.device_id.clone()).unwrap_or_default().into());
     let last_upload = match t {
         Some(t) if t.last_upload_unix_ms > 0 => fmt_datetime((t.last_upload_unix_ms / 1000) as i64),
-        Some(t) if t.upload_enabled => "Not yet".into(),
+        Some(t) if t.upload_enabled => tr("Not yet").into(),
         _ => String::new(),
     };
     app.set_last_upload(last_upload.into());
@@ -251,11 +260,7 @@ pub fn push(app: &AppWindow, s: &mut AppState) {
     app.set_report_text(st.report.text.as_str().into());
 
     if std::mem::take(&mut st.show_required) {
-        let notice = t
-            .map(|t| t.required_notice.clone())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| REQUIRED_NOTICE.to_string());
-        app.set_required_notice(notice.into());
+        app.set_required_notice(required_notice(t).into());
         app.set_show_required_dialog(true);
     }
 }
@@ -263,7 +268,10 @@ pub fn push(app: &AppWindow, s: &mut AppState) {
 /// The status line under "Check for updates".
 fn update_note(u: Option<&UpdateStatus>, switch_failed: bool) -> (&'static str, String) {
     if switch_failed {
-        return ("error", "Couldn't change the setting. Try again.".into());
+        return (
+            "error",
+            tr("Couldn't change the setting. Try again.").into(),
+        );
     }
     let Some(u) = u else {
         return ("", String::new());
@@ -274,30 +282,30 @@ fn update_note(u: Option<&UpdateStatus>, switch_failed: bool) -> (&'static str, 
     if u.update_available {
         return (
             "pending",
-            format!(
+            trf(
                 "Spora {} is out. Download it and run the installer: your links and settings stay as they are.",
-                u.latest_version
+                &[&u.latest_version],
             ),
         );
     }
     if u.checking {
-        return ("pending", "Checking…".into());
+        return ("pending", tr("Checking…").into());
     }
     if !u.last_error.is_empty() {
         return if u.last_check_unix_ms == 0 {
             (
                 "error",
-                "Couldn't reach Spora to check. Spora will try again.".into(),
+                tr("Couldn't reach Spora to check. Spora will try again.").into(),
             )
         } else {
             (
                 "pending",
-                "The last check didn't go through. Spora will try again.".into(),
+                tr("The last check didn't go through. Spora will try again.").into(),
             )
         };
     }
     if u.last_check_unix_ms > 0 && !u.latest_version.is_empty() {
-        return ("active", "Spora is up to date.".into());
+        return ("active", tr("Spora is up to date.").into());
     }
     ("", String::new())
 }
@@ -306,13 +314,28 @@ fn update_note(u: Option<&UpdateStatus>, switch_failed: bool) -> (&'static str, 
 fn update_label(u: Option<&UpdateStatus>) -> String {
     match u {
         Some(u) if u.check_enabled && u.update_available => {
-            format!("Update to {}", u.latest_version)
+            trf("Update to {}", &[&u.latest_version])
         }
         _ => String::new(),
     }
 }
 
-/// The agreed wording, for when the service has not said it yet.
+/// Why telemetry stays on. The wording is agreed, and the service sends it
+/// in English: that text is shown in the UI's language, any other (a later
+/// service's) as it came.
+fn required_notice(t: Option<&TelemetryStatus>) -> String {
+    let sent = t.map_or("", |t| t.required_notice.as_str());
+    if sent.is_empty() || sent == REQUIRED_NOTICE {
+        tr(
+            "Your account requires that telemetry is enabled (most likely because you've signed up to a promotion). You can keep it enabled, sign in to a different account, or contact support.",
+        )
+        .to_string()
+    } else {
+        sent.to_string()
+    }
+}
+
+/// The notice as the service sends it.
 const REQUIRED_NOTICE: &str = "Your account requires that telemetry is enabled (most likely because you've signed up to a promotion). You can keep it enabled, sign in to a different account, or contact support.";
 
 /// Re-read the settings from the service: every [`POLL_OPEN`] while the pane
@@ -332,8 +355,9 @@ pub async fn poll(ctx: Ctx) {
             let mut s = ctx.lock();
             match (&relays, refused) {
                 (Err(why), true) => {
+                    let why = shown(why).to_string();
                     s.banner = Some(Banner::plain(why.clone()));
-                    s.settings.refused = Some(why.clone());
+                    s.settings.refused = Some(why);
                 }
                 (_, false) => {
                     if let Some(why) = s.settings.refused.take()
@@ -419,9 +443,7 @@ where
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let Some(grpc) = ctx.client() else {
-        ctx.lock().banner = Some(Banner::plain(
-            "Can't reach the Spora service yet. Retrying…",
-        ));
+        ctx.lock().banner = Some(Banner::offline());
         render(ctx);
         return;
     };
@@ -525,9 +547,9 @@ pub fn wire(ctx: &Ctx, app: &AppWindow) {
                                 app.set_relay_error(address_error(resp.error).into());
                             }
                         }
-                        Err(e) => {
-                            app.set_relay_error(format!("Couldn't save the relay. {e}").into())
-                        }
+                        Err(e) => app.set_relay_error(
+                            trf("Couldn't save the relay. {}", &[&shown(&e)]).into(),
+                        ),
                     }
                     render(&ctx2);
                 })
@@ -745,7 +767,7 @@ fn save_report(ctx: &Ctx) {
                 log::error!("diagnostic report: {e}");
                 Report {
                     state: ReportState::Error,
-                    text: format!("Couldn't save the report. {e}"),
+                    text: trf("Couldn't save the report. {}", &[&shown(&e)]),
                     path: None,
                 }
             }
@@ -757,9 +779,9 @@ fn save_report(ctx: &Ctx) {
 fn saved(path: PathBuf) -> Report {
     Report {
         state: ReportState::Saved,
-        text: format!(
-            "Saved as {}. Send it to {SUPPORT_MAIL} with a few words about what went wrong.",
-            path.display()
+        text: trf(
+            "Saved as {0}. Send it to {1} with a few words about what went wrong.",
+            &[&path.display(), &SUPPORT_MAIL],
         ),
         path: Some(path),
     }
@@ -931,11 +953,16 @@ pub fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
             app.set_relay_error(address_error(RelayAddressError::Format as i32).into());
             app.set_show_relay_dialog(true);
         }
+        "removerelay" => {
+            s.pane = Pane::Settings;
+            app.set_remove_relay_endpoint("relay.example.org:443".into());
+            app.set_show_remove_relay_dialog(true);
+        }
         "norelays" => {
             let (text, fix) = make_share_error(MakeShareError::NoRelays as i32, "");
             s.banner = Some(Banner {
-                text,
                 settings: fix,
+                ..Banner::plain(text)
             });
         }
         _ => {}

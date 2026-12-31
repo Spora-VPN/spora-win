@@ -18,6 +18,8 @@
 
 ; ── General ──────────────────────────────────────────────────────────
 
+; Arabic needs the Unicode NSIS; both exes are 64-bit Windows' anyway.
+Unicode true
 Name "Spora"
 OutFile "${OUTFILE_PATH}"
 InstallDir "$PROGRAMFILES64\Spora"
@@ -56,7 +58,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 The Spora authors. GPL-3.0.
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\spora-winui.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch Spora"
+!define MUI_FINISHPAGE_RUN_TEXT "$(StrLaunch)"
 !insertmacro MUI_PAGE_FINISH
 
 ; Leaving the confirm page asks whether to delete Spora's data too.
@@ -64,7 +66,12 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 The Spora authors. GPL-3.0.
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
+; The installer picks its language from Windows' display language, English
+; when it has no other; it never asks. Arabic turns its windows around.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "Arabic"
+!include /CHARSET=UTF8 "strings.nsh"
 
 ; ── Install Sections ─────────────────────────────────────────────────
 
@@ -74,7 +81,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 The Spora authors. GPL-3.0.
 ; Spora's data (see "Spora's data" below). A future installer that does run
 ; the old uninstaller must run it silently and without /DELETEDATA.
 
-Section "Spora (required)" SecMain
+Section "$(StrSecMain)" SecMain
     SectionIn RO
 
     ; Kill any running UI so its exe can be replaced (all install types).
@@ -161,9 +168,7 @@ Section "Spora (required)" SecMain
     nsExec::ExecToLog 'sc.exe query Spora'
     Pop $0
     ${If} $0 != 0
-        MessageBox MB_ICONEXCLAMATION|MB_OK \
-            "The Spora background service could not be installed. A previous \
-version may be pending removal. Please reboot and run this installer again."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(StrNoService)"
     ${EndIf}
 
     ; Start Menu shortcuts
@@ -203,15 +208,15 @@ version may be pending removal. Please reboot and run this installer again."
     WriteRegStr HKLM "Software\Spora" "InstallDir" "$INSTDIR"
 SectionEnd
 
-Section "Desktop Shortcut" SecDesktop
+Section "$(StrSecDesktop)" SecDesktop
     CreateShortcut "$DESKTOP\Spora.lnk" "$INSTDIR\spora-winui.exe" "" "$INSTDIR\spora.ico"
 SectionEnd
 
 ; ── Section Descriptions ─────────────────────────────────────────────
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-    !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "Install Spora VPN tunnel."
-    !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Create a desktop shortcut."
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "$(StrDescMain)"
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "$(StrDescDesktop)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ── Uninstaller ──────────────────────────────────────────────────────
@@ -239,18 +244,7 @@ Function un.AskDeleteData
     ${If} $DeleteData == 1
         Return
     ${EndIf}
-    MessageBox MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON1 \
-        "Also delete Spora's data from this computer?$\r$\n$\r$\n\
-Yes deletes, for every Windows user of this computer:$\r$\n\
-- the device identity: share links you gave out stop working for good;$\r$\n\
-- saved connections, relay settings and telemetry settings;$\r$\n\
-- the connection logs of your shares, which record what was reached \
-through them and when. You may need them to answer an abuse report about \
-traffic that went through your connection;$\r$\n\
-- diagnostic logs, connection records, crash reports and the app's own \
-logs.$\r$\n$\r$\n\
-No keeps all of it for a later reinstall. Reports you saved yourself are \
-not touched." \
+    MessageBox MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON1 "$(StrAskDelete)" \
         /SD IDNO IDYES ask_delete IDNO ask_keep
     ; Cancel: back to the confirm page.
     Abort
@@ -323,7 +317,7 @@ Section "Uninstall"
     ${If} $DeleteData == 1
         Call un.DeleteData
     ${Else}
-        DetailPrint "Kept Spora's data (%ProgramData%\Spora and each user's AppData)."
+        DetailPrint "$(StrKept)"
     ${EndIf}
 SectionEnd
 
@@ -353,7 +347,7 @@ SectionEnd
 !define PROFILE_LIST "SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
 
 Function un.DeleteData
-    DetailPrint "Deleting Spora's data..."
+    DetailPrint "$(StrDeleting)"
     ReadEnvStr $R0 "ProgramData"
     ${If} $R0 == ""
         SetShellVarContext all
@@ -363,7 +357,7 @@ Function un.DeleteData
     ${If} $R0 != ""
         RMDir /r "$R0\Spora"
         ${If} ${FileExists} "$R0\Spora\*.*"
-            DetailPrint "Could not delete all of $R0\Spora: some files are in use."
+            DetailPrint "$(StrNotAllDeleted)"
         ${EndIf}
     ${EndIf}
 

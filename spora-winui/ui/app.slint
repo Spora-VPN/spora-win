@@ -4,7 +4,7 @@
 // are ours (chrome.slint). Dialogs float over a smoke layer; the tray
 // flyout is a separate window exported from here.
 
-import { Theme, ConnectionItem, StatusLine, OwnRelayItem } from "theme.slint";
+import { Theme, Script, ConnectionItem, StatusLine, OwnRelayItem } from "theme.slint";
 import { Sidebar } from "sidebar.slint";
 import { DetailPane, EmptyPane, NewSharePane, CreatingPane, ErrorBanner } from "detail.slint";
 import { SettingsPane } from "settings.slint";
@@ -12,12 +12,12 @@ import { ConnectDialog, DeleteDialog, RelayDialog, RemoveRelayDialog, RequiredDi
 import { CaptionArea, WindowControls } from "chrome.slint";
 import { TrayFlyout } from "flyout.slint";
 
-export { TrayFlyout, ConnectionItem, StatusLine, OwnRelayItem }
+export { TrayFlyout, ConnectionItem, StatusLine, OwnRelayItem, Script }
 
 export component AppWindow inherits Window {
     title: "Spora";
     icon: @image-url("assets/logo-square.svg");
-    default-font-family: "IBM Plex Sans";
+    default-font-family: Theme.font-sans;
     default-font-size: 13.5px;
     preferred-width: 880px;
     preferred-height: 620px;
@@ -139,14 +139,17 @@ export component AppWindow inherits Window {
         show-menu(x, y) => { root.show-window-menu(x, y); }
     }
     CaptionArea {
-        x: 0; y: 32px; width: 248px; height: 22px;
+        x: sidebar.x; y: 32px; width: sidebar.width; height: 22px;
         start-drag => { root.start-drag(); }
         toggle-maximize => { root.toggle-maximize(); }
-        show-menu(x, y) => { root.show-window-menu(x, y + self.y); }
+        show-menu(x, y) => { root.show-window-menu(x + self.x, y + self.y); }
     }
 
-    HorizontalLayout {
-        Sidebar {
+    // Placed by hand rather than in a layout, so that the sidebar can sit on
+    // either side: the right one when the window reads right to left.
+    Rectangle {
+        sidebar := Sidebar {
+            x: Theme.rtl ? root.width - self.width : 0;
             shares: root.shares;
             uses: root.uses;
             status-lines: root.status-lines;
@@ -162,7 +165,8 @@ export component AppWindow inherits Window {
             open-update => { root.renaming = false; root.open-update(); }
         }
         Rectangle {
-            horizontal-stretch: 1;
+            x: Theme.rtl ? 0 : sidebar.width;
+            width: root.width - sidebar.width;
             VerticalLayout {
                 alignment: stretch;
                 if root.banner != "" : VerticalLayout {
@@ -266,7 +270,7 @@ export component AppWindow inherits Window {
     }
 
     WindowControls {
-        x: root.width - self.width;
+        x: Theme.rtl ? 0 : root.width - self.width;
         y: 0;
         maximized: root.maximized;
         minimize => { root.minimize(); }

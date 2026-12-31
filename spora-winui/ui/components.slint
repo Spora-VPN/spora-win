@@ -9,30 +9,35 @@ import { Theme } from "theme.slint";
 
 /// Uppercase mono micro-label (section headers, breadcrumbs, micro actions).
 export component MicroLabel inherits Text {
-    font-family: Theme.font-mono;
-    font-size: 9.5px;
+    font-family: Theme.font-label;
+    font-size: Theme.micro-size;
     font-weight: 500;
-    letter-spacing: 1.4px;
+    letter-spacing: Theme.tracking(1.4px);
     color: Theme.text-muted;
+    horizontal-alignment: Theme.text-start;
     vertical-alignment: center;
 }
 
 /// Uppercase mono status line ("↑ SHARING", "↓ CONNECTED — DANA'S HOME").
 export component StatusText inherits Text {
-    font-family: Theme.font-mono;
-    font-size: 10px;
+    font-family: Theme.font-label;
+    font-size: Theme.status-size;
     font-weight: 500;
-    letter-spacing: 0.6px;
+    letter-spacing: Theme.tracking(0.6px);
     color: Theme.text-muted;
+    horizontal-alignment: Theme.text-start;
     vertical-alignment: center;
 }
 
-/// Mono data text — URLs, timestamps, amounts.
+/// Mono data text — URLs, timestamps, amounts. Dates have words in them:
+/// `words` gives them a font with the language's letters.
 export component DataText inherits Text {
-    font-family: Theme.font-mono;
-    font-size: 11px;
+    in property <bool> words: false;
+    font-family: words ? Theme.font-label : Theme.font-mono;
+    font-size: words && Theme.rtl ? 12px : 11px;
     font-weight: 400;
     color: Theme.text-primary;
+    horizontal-alignment: Theme.text-start;
     vertical-alignment: center;
 }
 
@@ -42,6 +47,7 @@ export component BodyText inherits Text {
     font-weight: 400;
     color: Theme.text-muted;
     wrap: word-wrap;
+    horizontal-alignment: Theme.text-start;
 }
 
 /// Small body copy (hints, helpers).
@@ -50,6 +56,79 @@ export component BodySmText inherits Text {
     font-weight: 400;
     color: Theme.text-muted;
     wrap: word-wrap;
+    horizontal-alignment: Theme.text-start;
+}
+
+/// One line of text that ends in "…" when it does not fit. Slint cuts a
+/// line at its right end, which is where a right-to-left one begins: there
+/// the text wraps instead, only its first line shows (its beginning, in
+/// either script), and the "…" is ours, at the left.
+export component OneLine inherits VerticalLayout {
+    in property <string> text;
+    in property <string> font-family: Theme.font-sans;
+    in property <length> font-size: 13px;
+    in property <int> font-weight: 400;
+    in property <length> letter-spacing: 0px;
+    in property <color> color: Theme.text-primary;
+    in property <TextHorizontalAlignment> horizontal-alignment: Theme.text-start;
+    in property <TextVerticalAlignment> vertical-alignment: center;
+
+    if !Theme.rtl : Text {
+        text: root.text;
+        font-family: root.font-family;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        letter-spacing: root.letter-spacing;
+        color: root.color;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: root.vertical-alignment;
+        overflow: elide;
+    }
+    if Theme.rtl : box := Rectangle {
+        property <length> line: whole.preferred-height;
+        property <bool> cut: whole.preferred-width > self.width + 0.5px;
+        property <length> first-y: root.vertical-alignment == TextVerticalAlignment.bottom ? self.height - line
+            : root.vertical-alignment == TextVerticalAlignment.top ? 0px
+            : (self.height - line) / 2;
+        min-width: 24px;
+        preferred-width: whole.preferred-width;
+        preferred-height: line;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.text;
+        whole := Text {
+            visible: false;
+            text: root.text;
+            font-family: root.font-family;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+        }
+        Text {
+            x: box.cut ? root.font-size : 0px;
+            y: box.first-y;
+            width: parent.width - self.x;
+            height: box.line;
+            text: root.text;
+            font-family: root.font-family;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            color: root.color;
+            horizontal-alignment: root.horizontal-alignment;
+            vertical-alignment: TextVerticalAlignment.top;
+            wrap: word-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if box.cut : Text {
+            x: 0;
+            y: box.first-y;
+            text: "…";
+            font-family: root.font-family;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            color: root.color;
+            accessible-role: none;
+        }
+    }
 }
 
 // ── Status shape — legible without color ─────────────────────────────
@@ -89,23 +168,35 @@ export component StatusShape inherits Rectangle {
     }
 }
 
+/// A status shape as a cell of a row, centred on it.
+export component ShapeCell inherits Rectangle {
+    in property <string> shape;   // "" = an empty cell
+    width: 8px;
+    if root.shape != "" : StatusShape { state: root.shape; y: (parent.height - self.height) / 2; }
+}
+
+component NoteShape inherits Rectangle {
+    in property <string> shape;
+    width: 8px;
+    StatusShape { state: root.shape; y: 4px; }
+}
+
 /// A shape and a sentence that may wrap (settings status lines, errors under
 /// a control): the shape sits on the first line.
 export component StatusNote inherits HorizontalLayout {
     in property <string> shape: "error";   // "active" | "pending" | "error"
     in property <string> text;
     spacing: 8px;
-    Rectangle {
-        width: 8px;
-        StatusShape { state: root.shape; y: 4px; }
-    }
+    if !Theme.rtl : NoteShape { shape: root.shape; }
     Text {
         text: root.text;
         font-size: 12px;
         color: root.shape == "error" ? Theme.error : root.shape == "pending" ? Theme.pending-text : Theme.success-text;
         wrap: word-wrap;
         horizontal-stretch: 1;
+        horizontal-alignment: Theme.text-start;
     }
+    if Theme.rtl : NoteShape { shape: root.shape; }
 }
 
 /// Tone → text color for status lines.
@@ -139,12 +230,16 @@ export component PlusIcon inherits Icon { commands: "M12 5v14 M5 12h14"; }
 export component DownloadIcon inherits Icon { commands: "M12 4v11 M7 10l5 5 5-5 M5 20h14"; }
 export component CopyIcon inherits Icon { commands: "M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M5 15V5a2 2 0 0 1 2 -2h10"; }
 export component TrashIcon inherits Icon { commands: "M5 7h14 M10 7V5h4v2 M7 7l0.9 12.5h8.2L17 7"; }
-export component ArrowIcon inherits Icon { commands: "M5 12h14 M12 5l7 7-7 7"; }
-/// The hero card's −45° arrow, pre-rotated so no transform is needed.
-export component ArrowNEIcon inherits Icon { commands: "M6 18L18 6 M8 6h10v10"; }
+/// Onward: the arrow points the way the text reads.
+export component ArrowIcon inherits Icon { commands: Theme.rtl ? "M19 12H5 M12 5l-7 7 7 7" : "M5 12h14 M12 5l7 7-7 7"; }
+/// The hero card's −45° arrow, pre-rotated so no transform is needed (up
+/// and to the left when text reads right to left).
+export component ArrowNEIcon inherits Icon { commands: Theme.rtl ? "M18 18L6 6 M16 6H6v10" : "M6 18L18 6 M8 6h10v10"; }
 /// Settings: two sliders.
 export component SlidersIcon inherits Icon { commands: "M4 7h9 M17 7h3 M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 17h3 M11 17h9 M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"; }
-export component ExternalIcon inherits Icon { commands: "M14 4h6v6 M20 4L11 13 M18 13v5.5A2.5 2.5 0 0 1 15.5 21H5.5A2.5 2.5 0 0 1 3 18.5V8.5A2.5 2.5 0 0 1 5.5 6H11"; }
+export component ExternalIcon inherits Icon { commands: Theme.rtl
+    ? "M10 4H4v6 M4 4L13 13 M6 13v5.5A2.5 2.5 0 0 0 8.5 21H18.5A2.5 2.5 0 0 0 21 18.5V8.5A2.5 2.5 0 0 0 18.5 6H13"
+    : "M14 4h6v6 M20 4L11 13 M18 13v5.5A2.5 2.5 0 0 1 15.5 21H5.5A2.5 2.5 0 0 1 3 18.5V8.5A2.5 2.5 0 0 1 5.5 6H11"; }
 
 // ── Lockup: mark + typeset wordmark ──────────────────────────────────
 // Explicit geometry rather than a layout, so the alignment does not depend
@@ -189,6 +284,7 @@ export component Lockup inherits Rectangle {
         y: circle-y - wordmark-size * 0.431;
         height: wordmark-size * 1.3;
         text: "SPORA";
+        font-family: "IBM Plex Sans";
         font-size: wordmark-size;
         font-weight: 700;
         letter-spacing: tracking;
@@ -222,7 +318,7 @@ export component SporaToggle inherits Rectangle {
     accessible-action-default => { root.toggled(!root.on); }
 
     thumb := Rectangle {
-        x: on ? 21px : 3px;
+        x: on != Theme.rtl ? 21px : 3px;
         y: 3px;
         width: 16px;
         height: 16px;
@@ -247,6 +343,13 @@ export component SporaToggle inherits Rectangle {
 
 // ── Buttons ──────────────────────────────────────────────────────────
 
+/// The buttons' trailing arrow as a cell of their row.
+component ArrowCell inherits Rectangle {
+    in property <color> ink;
+    width: 18px;
+    ArrowIcon { size: 18px; weight: 1.8px; color: root.ink; y: (parent.height - self.height) / 2; }
+}
+
 /// Primary button: pine, 10px corners, uppercase, trailing arrow.
 export component PrimaryButton inherits Rectangle {
     in property <string> text;
@@ -266,19 +369,18 @@ export component PrimaryButton inherits Rectangle {
     HorizontalLayout {
         padding-left: 18px;
         padding-right: 18px;
-        alignment: space-between;
+        // Without its arrow the text is the only cell: at the row's start.
+        alignment: trailing-arrow ? LayoutAlignment.space-between : Theme.at-start;
+        if trailing-arrow && Theme.rtl : ArrowCell { ink: Theme.text-on-dark; }
         Text {
             text: root.text;
             font-size: 14px;
             font-weight: 600;
-            letter-spacing: 1px;
+            letter-spacing: Theme.tracking(1px);
             color: Theme.text-on-dark;
             vertical-alignment: center;
         }
-        if trailing-arrow : Rectangle {
-            width: 18px;
-            ArrowIcon { size: 18px; weight: 1.8px; color: Theme.text-on-dark; y: (parent.height - self.height) / 2; }
-        }
+        if trailing-arrow && !Theme.rtl : ArrowCell { ink: Theme.text-on-dark; }
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -306,18 +408,16 @@ export component ActionButton inherits Rectangle {
         padding-left: 20px;
         padding-right: 20px;
         alignment: space-between;
+        if Theme.rtl : ArrowCell { ink: Theme.on-action-title; }
         Text {
             text: root.text;
             font-size: 15px;
             font-weight: 600;
-            letter-spacing: 0.8px;
+            letter-spacing: Theme.tracking(0.8px);
             color: Theme.on-action-title;
             vertical-alignment: center;
         }
-        Rectangle {
-            width: 18px;
-            ArrowIcon { size: 18px; weight: 1.8px; color: Theme.on-action-title; y: (parent.height - self.height) / 2; }
-        }
+        if !Theme.rtl : ArrowCell { ink: Theme.on-action-title; }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -352,7 +452,7 @@ export component TextButton inherits Rectangle {
 }
 
 /// Inline micro action ("DONE", "RETRY →", "DELETE CONNECTION"): a micro-label
-/// with a generous hit area and an optional leading icon slot.
+/// with a generous hit area.
 export component MicroButton inherits Rectangle {
     in property <string> text;
     in property <color> text-color: Theme.text-primary;
@@ -372,8 +472,6 @@ export component MicroButton inherits Rectangle {
     content := HorizontalLayout {
         padding-left: 6px;
         padding-right: 6px;
-        spacing: 8px;
-        @children
         MicroLabel { text: root.text; color: root.text-color; }
     }
     ta := TouchArea {
@@ -398,19 +496,29 @@ export component InputField inherits VerticalLayout {
     public function focus-input() { input.focus(); }
 
     spacing: 0;
-    MicroLabel { text: root.label; height: 12px; }
+    MicroLabel { text: root.label; height: Theme.micro-height; }
     Rectangle {
         height: 42px;
+        if Theme.rtl : TouchArea {
+            mouse-cursor: MouseCursor.text;
+            clicked => { input.focus(); }
+        }
         input := TextInput {
-            x: 0;
-            y: 6px;
-            width: parent.width;
-            height: 30px;
+            // Right to left, Slint puts the caret of an empty text at its
+            // left end all the same: the text then starts out as narrow as
+            // the caret, on the right (the area below takes the clicks).
+            // The caret is as tall as the font's line, taller in Arabic.
+            property <bool> bare: Theme.rtl && root.text == "";
+            x: self.bare ? parent.width - 2px : 0px;
+            y: Theme.rtl ? 2px : 6px;
+            width: self.bare ? 2px : parent.width;
+            height: Theme.rtl ? 38px : 30px;
             font-size: 21px;
             font-weight: 400;
             color: Theme.text-primary;
             single-line: true;
             vertical-alignment: center;
+            horizontal-alignment: Theme.text-start;
             input-type: root.password ? InputType.password : InputType.text;
             text <=> root.text;
             accessible-label: root.name != "" ? root.name : root.label;
@@ -420,7 +528,9 @@ export component InputField inherits VerticalLayout {
         if root.text == "" : Text {
             x: 0;
             y: 6px;
+            width: parent.width;
             height: 30px;
+            horizontal-alignment: Theme.text-start;
             text: root.placeholder;
             font-size: 21px;
             color: Theme.text-placeholder;
@@ -435,19 +545,24 @@ export component InputField inherits VerticalLayout {
     if root.error != "" : HorizontalLayout {
         padding-top: 8px;
         spacing: 7px;
-        Rectangle { width: 8px; StatusShape { state: "error"; y: (parent.height - self.height) / 2; } }
+        if !Theme.rtl : ShapeCell { shape: "error"; }
         Text {
             text: root.error;
             font-size: 12px;
             color: Theme.error;
             vertical-alignment: center;
+            horizontal-alignment: Theme.text-start;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
         }
+        if Theme.rtl : ShapeCell { shape: "error"; }
     }
     if root.error == "" && root.helper != "" : Text {
         text: root.helper;
         font-size: 11px;
         color: Theme.text-muted;
         wrap: word-wrap;
+        horizontal-alignment: Theme.text-start;
         // the 8px gap the helper sits below the underline
         height: self.preferred-height + 8px;
         vertical-alignment: bottom;
@@ -456,7 +571,7 @@ export component InputField inherits VerticalLayout {
 
 // ── Activity strip — the only data-viz motif (the design's barcode) ──
 // A running share's or connection's real traffic, one 2px bar a second,
-// the newest at the right edge: `levels` holds the core's levels, oldest
+// the newest at the right edge (in every language: time is not mirrored): `levels` holds the core's levels, oldest
 // first (0 = idle, a faint dot; 1, 2, 3 = 30 / 60 / 100% of the height).
 // Do not introduce charts or sparklines; this is the one ornament.
 
@@ -480,6 +595,32 @@ export component ActivityStrip inherits Rectangle {
 }
 
 // ── Hero action card ─────────────────────────────────────────────────
+
+component HeroArrow inherits Rectangle {
+    width: 44px;
+    Rectangle {
+        y: parent.height - self.height;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: #FFFFFF.with-alpha(18%);
+        ArrowNEIcon { size: 18px; weight: 1.8px; color: Theme.on-action-title; x: 13px; y: 13px; }
+    }
+}
+
+component CardArrow inherits Rectangle {
+    width: 40px;
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        border-width: 1.5px;
+        border-color: Theme.text-primary;
+        background: transparent;
+        ArrowNEIcon { size: 16px; weight: 1.8px; color: Theme.text-primary; x: 12px; y: 12px; }
+    }
+}
 
 export component ActionCard inherits Rectangle {
     in property <string> eyebrow;
@@ -509,17 +650,19 @@ export component ActionCard inherits Rectangle {
             spacing: 9px;
             Text {
                 text: root.eyebrow;
-                font-family: Theme.font-mono;
-                font-size: 10px;
+                font-family: Theme.font-label;
+                font-size: Theme.status-size;
                 font-weight: 500;
-                letter-spacing: 1.6px;
+                letter-spacing: Theme.tracking(1.6px);
                 color: Theme.on-action-micro;
+                horizontal-alignment: Theme.text-start;
             }
             Text {
                 text: root.title;
                 font-size: 26px;
                 font-weight: 600;
-                letter-spacing: -0.5px;
+                letter-spacing: Theme.tracking(-0.5px);
+                horizontal-alignment: Theme.text-start;
                 color: Theme.on-action-title;
                 wrap: word-wrap;
             }
@@ -527,26 +670,18 @@ export component ActionCard inherits Rectangle {
         HorizontalLayout {
             alignment: space-between;
             spacing: 12px;
+            if Theme.rtl : HeroArrow { }
             Text {
                 text: root.subtitle;
                 font-size: 12.5px;
                 color: #FFF4EE.with-alpha(85%);
                 wrap: word-wrap;
                 vertical-alignment: bottom;
+                horizontal-alignment: Theme.text-start;
                 horizontal-stretch: 1;
                 max-width: 270px;
             }
-            Rectangle {
-                width: 44px;
-                Rectangle {
-                    y: parent.height - self.height;
-                    width: 44px;
-                    height: 44px;
-                    border-radius: 22px;
-                    background: #FFFFFF.with-alpha(18%);
-                    ArrowNEIcon { size: 18px; weight: 1.8px; color: Theme.on-action-title; x: 13px; y: 13px; }
-                }
-            }
+            if !Theme.rtl : HeroArrow { }
         }
     }
 
@@ -557,35 +692,25 @@ export component ActionCard inherits Rectangle {
         padding-bottom: 15px;
         spacing: 14px;
         alignment: space-between;
+        if Theme.rtl : CardArrow { }
         VerticalLayout {
             alignment: center;
             spacing: 0;
             horizontal-stretch: 1;
-            MicroLabel { text: root.eyebrow; height: 12px; }
+            MicroLabel { text: root.eyebrow; height: Theme.micro-height; }
             Text {
                 text: root.title;
                 font-size: 19px;
                 font-weight: 600;
-                letter-spacing: -0.2px;
+                letter-spacing: Theme.tracking(-0.2px);
+                horizontal-alignment: Theme.text-start;
                 color: Theme.text-primary;
                 height: 29px;
                 vertical-alignment: bottom;
             }
             BodySmText { text: root.subtitle; height: self.preferred-height + 3px; vertical-alignment: bottom; }
         }
-        Rectangle {
-            width: 40px;
-            Rectangle {
-                y: (parent.height - self.height) / 2;
-                width: 40px;
-                height: 40px;
-                border-radius: 20px;
-                border-width: 1.5px;
-                border-color: Theme.text-primary;
-                background: transparent;
-                ArrowNEIcon { size: 16px; weight: 1.8px; color: Theme.text-primary; x: 12px; y: 12px; }
-            }
-        }
+        if !Theme.rtl : CardArrow { }
     }
 
     ta := TouchArea {
@@ -604,13 +729,28 @@ export component Card inherits Rectangle {
     border-radius: Theme.radius-card;
 }
 
+component CopyCell inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    width: 24px;
+    border-radius: 4px;
+    background: copy-ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    CopyIcon { size: 14px; weight: 1.4px; color: Theme.text-muted; x: 5px; y: (parent.height - self.height) / 2; }
+    copy-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 /// One "LABEL …… value" row of the detail info card.
 export component InfoRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
+    /// The value is a date rather than an address, an ID or a version.
+    in property <bool> date: false;
     in property <bool> divider: true;
     in property <bool> copyable: false;
-    in property <string> copy-label: "Copy link";
+    in property <string> copy-label: @tr("Copy link");
     callback copy();
     height: 42px;
     HorizontalLayout {
@@ -618,21 +758,14 @@ export component InfoRow inherits Rectangle {
         padding-right: 16px;
         spacing: 12px;
         alignment: space-between;
-        MicroLabel { text: root.label; }
+        if !Theme.rtl : MicroLabel { text: root.label; }
         HorizontalLayout {
             spacing: 8px;
-            DataText { text: root.value; overflow: elide; horizontal-alignment: right; }
-            if root.copyable : Rectangle {
-                width: 24px;
-                border-radius: 4px;
-                background: copy-ta.has-hover ? Theme.hover : transparent;
-                accessible-role: button;
-                accessible-label: root.copy-label;
-                accessible-action-default => { root.copy(); }
-                CopyIcon { size: 14px; weight: 1.4px; color: Theme.text-muted; x: 5px; y: (parent.height - self.height) / 2; }
-                copy-ta := TouchArea { mouse-cursor: pointer; clicked => { root.copy(); } }
-            }
+            if root.copyable && Theme.rtl : CopyCell { label: root.copy-label; clicked => { root.copy(); } }
+            DataText { text: root.value; words: root.date; overflow: elide; horizontal-alignment: Theme.text-end; }
+            if root.copyable && !Theme.rtl : CopyCell { label: root.copy-label; clicked => { root.copy(); } }
         }
+        if Theme.rtl : MicroLabel { text: root.label; }
     }
     if divider : Rectangle {
         y: parent.height - 1px;

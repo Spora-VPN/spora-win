@@ -20,11 +20,12 @@ component Tab inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     label := Text {
         y: 0;
+        horizontal-alignment: Theme.text-start;
         height: parent.height - 4px;
         text: root.text;
         font-size: 19px;
         font-weight: 600;
-        letter-spacing: -0.2px;
+        letter-spacing: Theme.tracking(-0.2px);
         color: root.selected ? Theme.text-primary : ta.has-hover ? Theme.text-primary.with-alpha(70%) : Theme.text-muted.with-alpha(75%);
         vertical-alignment: center;
     }
@@ -39,10 +40,28 @@ component Tab inherits Rectangle {
     }
 }
 
+component RelaysTab inherits Tab { text: @tr("Relays"); }
+component UpdatesTab inherits Tab { text: @tr("Updates"); }
+
 component SectionLabel inherits VerticalLayout {
     in property <string> text;
     padding-top: 26px;
-    MicroLabel { text: root.text; height: 12px; }
+    MicroLabel { text: root.text; height: Theme.micro-height; }
+}
+
+component SwitchCell inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled;
+    in property <string> label;
+    callback toggled(bool);
+    width: 40px;
+    SporaToggle {
+        on: root.on;
+        enabled: root.enabled;
+        label: root.label;
+        y: (parent.height - self.height) / 2;
+        toggled(v) => { root.toggled(v); }
+    }
 }
 
 /// A toggle card row: the switch, a title and an optional hint.
@@ -57,23 +76,45 @@ component ToggleRow inherits HorizontalLayout {
     padding-top: 14px;
     padding-bottom: 14px;
     spacing: 14px;
-    alignment: start;
-    Rectangle {
-        width: 40px;
-        SporaToggle {
-            on: root.on;
-            enabled: root.enabled;
-            label: root.title;
-            y: (parent.height - self.height) / 2;
-            toggled(v) => { root.toggled(v); }
-        }
-    }
+    alignment: Theme.rtl ? LayoutAlignment.stretch : LayoutAlignment.start;
+    if !Theme.rtl : SwitchCell { on: root.on; enabled: root.enabled; label: root.title; toggled(v) => { root.toggled(v); } }
     VerticalLayout {
         spacing: 2px;
         alignment: center;
         horizontal-stretch: 1;
-        Text { text: root.title; font-size: 13.5px; font-weight: 600; color: Theme.text-primary; }
+        Text { text: root.title; font-size: 13.5px; font-weight: 600; color: Theme.text-primary; horizontal-alignment: Theme.text-start; }
         if root.hint != "" : BodySmText { text: root.hint; }
+    }
+    if Theme.rtl : SwitchCell { on: root.on; enabled: root.enabled; label: root.title; toggled(v) => { root.toggled(v); } }
+}
+
+component TokenLabel inherits MicroLabel {
+    in property <bool> has-token;
+    text: root.has-token ? @tr("TOKEN SET") : @tr("NO TOKEN");
+    color: root.has-token ? Theme.text-primary : Theme.text-muted;
+}
+
+component EditCell inherits Rectangle {
+    callback clicked();
+    width: button.width > 56px ? button.width : 52px;
+    button := MicroButton { text: @tr("EDIT"); x: Theme.rtl ? parent.width - self.width : (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; clicked => { root.clicked(); } }
+}
+
+component RemoveCell inherits Rectangle {
+    in property <string> endpoint;
+    callback clicked();
+    width: 28px;
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: remove-ta.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: @tr("Remove relay {}", root.endpoint);
+        accessible-action-default => { root.clicked(); }
+        TrashIcon { size: 15px; weight: 1.4px; color: Theme.text-muted; x: 6.5px; y: 6.5px; }
+        remove-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     }
 }
 
@@ -86,38 +127,21 @@ component RelayRow inherits Rectangle {
     accessible-role: list-item;
     accessible-label: relay.endpoint;
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 8px;
+        padding-left: Theme.rtl ? 8px : 16px;
+        padding-right: Theme.rtl ? 16px : 8px;
         spacing: 10px;
+        if Theme.rtl : RemoveCell { endpoint: root.relay.endpoint; clicked => { root.remove(); } }
+        if Theme.rtl : EditCell { clicked => { root.edit(); } }
+        if Theme.rtl : TokenLabel { has-token: root.relay.has-token; }
         DataText {
             text: root.relay.endpoint;
             font-size: 12px;
             overflow: elide;
             horizontal-stretch: 1;
         }
-        MicroLabel {
-            text: root.relay.has-token ? "TOKEN SET" : "NO TOKEN";
-            color: root.relay.has-token ? Theme.text-primary : Theme.text-muted;
-        }
-        Rectangle {
-            width: 52px;
-            MicroButton { text: "EDIT"; y: (parent.height - self.height) / 2; clicked => { root.edit(); } }
-        }
-        Rectangle {
-            width: 28px;
-            Rectangle {
-                y: (parent.height - self.height) / 2;
-                width: 28px;
-                height: 28px;
-                border-radius: 6px;
-                background: remove-ta.has-hover ? Theme.hover : transparent;
-                accessible-role: button;
-                accessible-label: "Remove relay " + root.relay.endpoint;
-                accessible-action-default => { root.remove(); }
-                TrashIcon { size: 15px; weight: 1.4px; color: Theme.text-muted; x: 6.5px; y: 6.5px; }
-                remove-ta := TouchArea { mouse-cursor: pointer; clicked => { root.remove(); } }
-            }
-        }
+        if !Theme.rtl : TokenLabel { has-token: root.relay.has-token; }
+        if !Theme.rtl : EditCell { clicked => { root.edit(); } }
+        if !Theme.rtl : RemoveCell { endpoint: root.relay.endpoint; clicked => { root.remove(); } }
     }
     if root.divider : Rectangle {
         y: parent.height - 1px;
@@ -126,20 +150,27 @@ component RelayRow inherits Rectangle {
     }
 }
 
+component PlusCell inherits Rectangle {
+    width: 14px;
+    PlusIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; }
+}
+
 component AddRelayRow inherits Rectangle {
     callback clicked();
     height: 42px;
     border-radius: Theme.radius-card;
     background: ta.has-hover ? Theme.hover : transparent;
     accessible-role: button;
-    accessible-label: "Add a relay";
+    accessible-label: @tr("Add a relay");
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         padding-left: 16px;
+        padding-right: 16px;
         spacing: 9px;
-        alignment: start;
-        Rectangle { width: 14px; PlusIcon { size: 14px; weight: 1.6px; y: (parent.height - self.height) / 2; } }
-        Text { text: "Add a relay"; font-size: 12.5px; font-weight: 500; color: Theme.text-primary; vertical-alignment: center; }
+        alignment: Theme.at-start;
+        if !Theme.rtl : PlusCell { }
+        Text { text: @tr("Add a relay"); font-size: 12.5px; font-weight: 500; color: Theme.text-primary; vertical-alignment: center; }
+        if Theme.rtl : PlusCell { }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -158,7 +189,7 @@ component RelaysPage inherits VerticalLayout {
     spacing: 0;
 
     BodyText {
-        text: "Every link needs at least one relay: it is how the people you share with first reach this PC. Once they are connected, Spora tries to switch to a direct path.";
+        text: @tr("Every link needs at least one relay: it is how the people you share with first reach this PC. Once they are connected, Spora tries to switch to a direct path.");
     }
     VerticalLayout {
         padding-top: 18px;
@@ -166,13 +197,14 @@ component RelaysPage inherits VerticalLayout {
             VerticalLayout {
                 ToggleRow {
                     on: root.use-spora;
-                    title: "Use Spora's relays";
-                    hint: "Spora runs them for free. What passes through them stays encrypted end to end; they see the addresses involved and how much data moves. To use them, this PC registers with Spora.";
+                    title: @tr("Use Spora's relays");
+                    hint: @tr("Spora runs them for free. What passes through them stays encrypted end to end; they see the addresses involved and how much data moves. To use them, this PC registers with Spora.");
                     toggled(v) => { root.set-use-spora(v); }
                 }
                 if root.use-spora && root.spora-text != "" : VerticalLayout {
-                    padding-left: 70px;
-                    padding-right: 16px;
+                    // In line with the row's text, past its switch.
+                    padding-left: Theme.rtl ? 16px : 70px;
+                    padding-right: Theme.rtl ? 70px : 16px;
                     padding-bottom: 14px;
                     StatusNote { shape: root.spora-shape; text: root.spora-text; }
                 }
@@ -180,10 +212,10 @@ component RelaysPage inherits VerticalLayout {
         }
     }
 
-    SectionLabel { text: "YOUR OWN RELAYS"; }
+    SectionLabel { text: @tr("YOUR OWN RELAYS"); }
     VerticalLayout {
         padding-top: 6px;
-        BodySmText { text: "Relays you run yourself, or someone you trust runs. They work alongside Spora's, or on their own."; }
+        BodySmText { text: @tr("Relays you run yourself, or someone you trust runs. They work alongside Spora's, or on their own."); }
     }
     VerticalLayout {
         padding-top: 12px;
@@ -200,14 +232,19 @@ component RelaysPage inherits VerticalLayout {
     }
     if !root.use-spora && root.own.length == 0 : VerticalLayout {
         padding-top: 10px;
-        StatusNote { shape: "error"; text: "With no relays, new links can't be made."; }
+        StatusNote { shape: "error"; text: @tr("With no relays, new links can't be made."); }
     }
     VerticalLayout {
         padding-top: 18px;
         BodySmText {
-            text: "Relays are part of each link. These settings apply to the links you make from now on; links you already have keep their relays.";
+            text: @tr("Relays are part of each link. These settings apply to the links you make from now on; links you already have keep their relays.");
         }
     }
+}
+
+component ShowReport inherits MicroButton {
+    text: @tr("SHOW IN FOLDER");
+    text-color: Theme.text-muted;
 }
 
 component TelemetryPage inherits VerticalLayout {
@@ -228,16 +265,16 @@ component TelemetryPage inherits VerticalLayout {
     spacing: 0;
 
     BodyText {
-        text: "Spora keeps a record of each connection, an app log and crash reports on this PC. With telemetry on, they are sent to us automatically. They contain network addresses: yours as the internet sees it, and those of the devices and servers Spora connects with. We also see the address each upload comes from.";
+        text: @tr("Spora keeps a record of each connection, an app log and crash reports on this PC. With telemetry on, they are sent to us automatically. They contain network addresses: yours as the internet sees it, and those of the devices and servers Spora connects with. We also see the address each upload comes from.");
     }
     VerticalLayout {
         padding-top: 8px;
-        BodyText { text: "They show us where and how networks block Spora, and help us fix problems."; }
+        BodyText { text: @tr("They show us where and how networks block Spora, and help us fix problems."); }
     }
     VerticalLayout {
         padding-top: 8px;
         BodyText {
-            text: "With telemetry off, nothing is uploaded. Once it has been on, Spora still checks with us about once a day whether your account requires it, and if it does, turns it back on and tells you. Other Windows users on this PC have a setting of their own.";
+            text: @tr("With telemetry off, nothing is uploaded. Once it has been on, Spora still checks with us about once a day whether your account requires it, and if it does, turns it back on and tells you. Other Windows users on this PC have a setting of their own.");
         }
     }
     VerticalLayout {
@@ -249,7 +286,7 @@ component TelemetryPage inherits VerticalLayout {
                 ToggleRow {
                     on: root.on;
                     enabled: root.available && !root.busy;
-                    title: "Send telemetry automatically";
+                    title: @tr("Send telemetry automatically");
                     toggled(v) => { root.set-on(v); }
                 }
             }
@@ -265,36 +302,37 @@ component TelemetryPage inherits VerticalLayout {
         Card {
             VerticalLayout {
                 if root.device-id != "" : InfoRow {
-                    label: "DEVICE ID";
+                    label: @tr("DEVICE ID");
                     value: root.device-id;
                     copyable: true;
-                    copy-label: "Copy device ID";
+                    copy-label: @tr("Copy device ID");
                     divider: root.last-upload != "";
                     copy => { root.copy(root.device-id); }
                 }
-                if root.last-upload != "" : InfoRow { label: "LAST UPLOAD"; value: root.last-upload; divider: false; }
+                if root.last-upload != "" : InfoRow { label: @tr("LAST UPLOAD"); date: true; value: root.last-upload; divider: false; }
             }
         }
-        if root.device-id != "" : BodySmText { text: "Mention the device ID when you contact support."; }
+        if root.device-id != "" : BodySmText { text: @tr("Mention the device ID when you contact support."); }
     }
 
-    SectionLabel { text: "DIAGNOSTIC REPORT"; }
+    SectionLabel { text: @tr("DIAGNOSTIC REPORT"); }
     VerticalLayout {
         padding-top: 6px;
         BodySmText {
-            text: "The connection records, app log and crash reports of the last few days, in one file for you to send to support@spora.to. Saving it sends nothing.";
+            text: @tr("The connection records, app log and crash reports of the last few days, in one file for you to send to support@spora.to. Saving it sends nothing.");
         }
     }
     HorizontalLayout {
         padding-top: 8px;
         spacing: 4px;
-        alignment: start;
+        alignment: Theme.at-start;
+        if root.report-state == "saved" && Theme.rtl : ShowReport { clicked => { root.show-report(); } }
         MicroButton {
-            text: root.report-state == "busy" ? "SAVING…" : "SAVE REPORT →";
+            text: root.report-state == "busy" ? @tr("SAVING…") : @tr("SAVE REPORT →");
             enabled: root.report-state != "busy";
             clicked => { root.save-report(); }
         }
-        if root.report-state == "saved" : MicroButton { text: "SHOW IN FOLDER"; text-color: Theme.text-muted; clicked => { root.show-report(); } }
+        if root.report-state == "saved" && !Theme.rtl : ShowReport { clicked => { root.show-report(); } }
     }
     if root.report-text != "" : VerticalLayout {
         padding-top: 4px;
@@ -317,12 +355,12 @@ component UpdatesPage inherits VerticalLayout {
     spacing: 0;
 
     BodyText {
-        text: "Spora checks with us twice a day whether a newer version is out, and tells you here and at the foot of the sidebar. The check carries no device ID: we see the address it comes from and this version's number, as with any request to us.";
+        text: @tr("Spora checks with us twice a day whether a newer version is out, and tells you here and at the foot of the sidebar. The check carries no device ID: we see the address it comes from and this version's number, as with any request to us.");
     }
     VerticalLayout {
         padding-top: 8px;
         BodyText {
-            text: "Spora doesn't install updates itself yet: download the new version and run it. Other Windows users on this PC have a setting of their own.";
+            text: @tr("Spora doesn't install updates itself yet: download the new version and run it. Other Windows users on this PC have a setting of their own.");
         }
     }
     VerticalLayout {
@@ -332,7 +370,7 @@ component UpdatesPage inherits VerticalLayout {
                 ToggleRow {
                     on: root.on;
                     enabled: !root.busy;
-                    title: "Check for updates";
+                    title: @tr("Check for updates");
                     toggled(v) => { root.set-on(v); }
                 }
             }
@@ -344,16 +382,16 @@ component UpdatesPage inherits VerticalLayout {
     }
     if root.available : HorizontalLayout {
         padding-top: 8px;
-        alignment: start;
-        MicroButton { text: "DOWNLOAD " + root.latest + " →"; clicked => { root.download(); } }
+        alignment: Theme.at-start;
+        MicroButton { text: @tr("DOWNLOAD {} →", root.latest); clicked => { root.download(); } }
     }
     VerticalLayout {
         padding-top: 18px;
         Card {
             VerticalLayout {
-                InfoRow { label: "THIS VERSION"; value: root.current; divider: root.latest != "" || root.last-check != ""; }
-                if root.latest != "" : InfoRow { label: "NEWEST VERSION"; value: root.latest; divider: root.last-check != ""; }
-                if root.last-check != "" : InfoRow { label: "LAST CHECKED"; value: root.last-check; divider: false; }
+                InfoRow { label: @tr("THIS VERSION"); value: root.current; divider: root.latest != "" || root.last-check != ""; }
+                if root.latest != "" : InfoRow { label: @tr("NEWEST VERSION"); value: root.latest; divider: root.last-check != ""; }
+                if root.last-check != "" : InfoRow { label: @tr("LAST CHECKED"); date: true; value: root.last-check; divider: false; }
             }
         }
     }
@@ -398,6 +436,7 @@ export component SettingsPane inherits VerticalLayout {
     callback show-report();
     callback set-update-check(bool);
     callback download-update();
+    function show(tab: string) { root.tab = tab; root.tab-changed(tab); }
 
     spacing: 0;
 
@@ -407,16 +446,18 @@ export component SettingsPane inherits VerticalLayout {
         padding-top: 20px;
         spacing: 0;
         MicroLabel {
-            text: "SETTINGS / " + (root.tab == "relays" ? "RELAYS" : root.tab == "telemetry" ? "TELEMETRY" : "UPDATES");
-            height: 14px;
+            text: root.tab == "relays" ? @tr("SETTINGS / RELAYS") : root.tab == "telemetry" ? @tr("SETTINGS / TELEMETRY") : @tr("SETTINGS / UPDATES");
+            height: Theme.rtl ? 17px : 14px;
         }
         HorizontalLayout {
             padding-top: 14px;
             spacing: 24px;
-            alignment: start;
-            Tab { text: "Relays"; selected: root.tab == "relays"; clicked => { root.tab = "relays"; root.tab-changed("relays"); } }
-            Tab { text: "Telemetry"; selected: root.tab == "telemetry"; clicked => { root.tab = "telemetry"; root.tab-changed("telemetry"); } }
-            Tab { text: "Updates"; selected: root.tab == "updates"; clicked => { root.tab = "updates"; root.tab-changed("updates"); } }
+            alignment: Theme.at-start;
+            if Theme.rtl : UpdatesTab { selected: root.tab == "updates"; clicked => { root.show("updates"); } }
+            if !Theme.rtl : RelaysTab { selected: root.tab == "relays"; clicked => { root.show("relays"); } }
+            Tab { text: @tr("Telemetry"); selected: root.tab == "telemetry"; clicked => { root.show("telemetry"); } }
+            if !Theme.rtl : UpdatesTab { selected: root.tab == "updates"; clicked => { root.show("updates"); } }
+            if Theme.rtl : RelaysTab { selected: root.tab == "relays"; clicked => { root.show("relays"); } }
         }
         Rectangle { height: 1px; background: Theme.border-divider; }
     }

@@ -4,6 +4,7 @@
 //! by the service under the device's identity, its URL a pure function of
 //! it. The file keeps it base64.
 
+use crate::i18n::trf;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -201,7 +202,7 @@ impl Store {
         };
         let mut n = 1;
         loop {
-            let candidate = format!("Connection {n}");
+            let candidate = trf("Connection {}", &[&n]);
             if !taken.contains(&candidate.as_str()) {
                 return candidate;
             }

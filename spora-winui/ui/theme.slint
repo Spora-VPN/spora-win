@@ -9,6 +9,19 @@ import "fonts/IBMPlexSans-Bold.ttf";
 import "fonts/IBMPlexMono-Regular.ttf";
 import "fonts/IBMPlexMono-Medium.ttf";
 import "fonts/IBMPlexMono-SemiBold.ttf";
+// Arabic (the other families have no Arabic letters).
+import "fonts/SporaSansArabic-Regular.ttf";
+import "fonts/SporaSansArabic-Medium.ttf";
+import "fonts/SporaSansArabic-SemiBold.ttf";
+
+/// What the language asks of the layout. Rust sets it for each window at
+/// start (i18n); everything else reads it through Theme.
+export global Script {
+    /// Written from right to left (`Theme.rtl`).
+    in-out property <bool> rtl;
+    /// Capitals carry accents (Ó), which need room above the line.
+    in-out property <bool> accents;
+}
 
 export global Theme {
     // ── base scales ──────────────────────────────────────────────────
@@ -58,8 +71,33 @@ export global Theme {
     out property <color> smoke: #000000.with-alpha(30%);
 
     // ── type ─────────────────────────────────────────────────────────
-    out property <string> font-sans: "IBM Plex Sans";
+    // Prose, and in Arabic (which has no mono and no capitals) the labels
+    // too. The Arabic family carries Plex Sans's Latin letters and digits.
+    out property <string> font-sans: rtl ? "Spora Sans Arabic" : "IBM Plex Sans";
+    out property <string> font-label: rtl ? "Spora Sans Arabic" : "IBM Plex Mono";
+    // Addresses, links, identifiers, elapsed time: left to right anywhere.
     out property <string> font-mono: "IBM Plex Mono";
+    // Arabic letters are drawn smaller than capitals at the same size.
+    out property <length> micro-size: rtl ? 11.5px : 9.5px;
+    out property <length> status-size: rtl ? 12px : 10px;
+    // Rows of one label: below the line, Arabic has dots and tails to show.
+    out property <length> micro-height: rtl ? 17px : Script.accents ? 14px : 12px;
+    out property <length> status-height: rtl ? 18px : 12px;
+    /// Letter-spacing: none in Arabic, whose letters join.
+    pure public function tracking(spacing: length) -> length { rtl ? 0px : spacing }
+    /// A name inside an all-capitals label; Arabic has no such labels.
+    pure public function upper(text: string) -> string { rtl ? text : text.to-uppercase() }
+
+    // ── direction ────────────────────────────────────────────────────
+    // Slint mirrors nothing by itself. Rust sets Script once at start, on
+    // each window (a global is per window); rows then order their cells by
+    // it (`if !Theme.rtl : A {} … if Theme.rtl : A {}`), and text and
+    // layouts align to the side a line starts on.
+    out property <bool> rtl: Script.rtl;
+    out property <TextHorizontalAlignment> text-start: rtl ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    out property <TextHorizontalAlignment> text-end: rtl ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
+    out property <LayoutAlignment> at-start: rtl ? LayoutAlignment.end : LayoutAlignment.start;
+    out property <LayoutAlignment> at-end: rtl ? LayoutAlignment.start : LayoutAlignment.end;
 
     // ── radii (the "Instrument" scale) ───────────────────────────────
     out property <length> radius-hero: 16px;

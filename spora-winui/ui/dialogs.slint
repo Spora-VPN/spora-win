@@ -44,6 +44,18 @@ component Dialog inherits Rectangle {
     }
 }
 
+/// A dialog's headline under its micro-label.
+component DialogTitle inherits Text {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: Theme.tracking(-0.2px);
+    color: Theme.text-primary;
+    wrap: word-wrap;
+    horizontal-alignment: Theme.text-start;
+    height: self.preferred-height + 14px;
+    vertical-alignment: bottom;
+}
+
 export component ConnectDialog inherits Dialog {
     in-out property <string> url;
     in-out property <string> name;
@@ -63,12 +75,12 @@ export component ConnectDialog inherits Dialog {
         }
     }
 
-    MicroLabel { text: "NEW CONNECTION"; height: 12px; }
+    MicroLabel { text: @tr("NEW CONNECTION"); height: Theme.micro-height; }
     VerticalLayout {
         padding-top: 18px;
         url-field := InputField {
-            label: "CONNECTION LINK";
-            name: "Connection link";
+            label: @tr("CONNECTION LINK");
+            name: @tr("Connection link");
             placeholder: "spora.to/s/…";
             text <=> root.url;
             error: root.url-error;
@@ -78,10 +90,10 @@ export component ConnectDialog inherits Dialog {
     VerticalLayout {
         padding-top: 20px;
         name-field := InputField {
-            label: "NAME — OPTIONAL";
-            name: "Name";
-            placeholder: "Dana's home";
-            helper: "A name helps you tell whose connection this is.";
+            label: @tr("NAME — OPTIONAL");
+            name: @tr("Name");
+            placeholder: @tr("Dana's home");
+            helper: @tr("A name helps you tell whose connection this is.");
             text <=> root.name;
             accepted => { root.save(root.url, root.name); }
         }
@@ -89,8 +101,8 @@ export component ConnectDialog inherits Dialog {
     VerticalLayout {
         padding-top: 24px;
         spacing: 2px;
-        PrimaryButton { text: "SAVE CONNECTION"; clicked => { root.save(root.url, root.name); } }
-        TextButton { text: "CANCEL"; clicked => { root.cancel(); } }
+        PrimaryButton { text: @tr("SAVE CONNECTION"); clicked => { root.save(root.url, root.name); } }
+        TextButton { text: @tr("CANCEL"); clicked => { root.cancel(); } }
     }
 }
 
@@ -108,41 +120,21 @@ export component DeleteDialog inherits Dialog {
         triggered => { root.focus-pending = false; root.focus-keys(); }
     }
 
-    MicroLabel { text: is-share ? "DELETE SHARE" : "DELETE CONNECTION"; height: 12px; }
-    Text {
-        text: "Delete «" + root.label + "»?";
-        font-size: 19px;
-        font-weight: 600;
-        letter-spacing: -0.2px;
-        color: Theme.text-primary;
-        wrap: word-wrap;
-        height: self.preferred-height + 14px;
-        vertical-alignment: bottom;
-    }
+    MicroLabel { text: is-share ? @tr("DELETE SHARE") : @tr("DELETE CONNECTION"); height: Theme.micro-height; }
+    DialogTitle { text: @tr("Delete «{}»?", root.label); }
     BodyText {
         text: is-share
-            ? "Anyone who has this link will no longer be able to use your internet through it."
-            : "It will be removed from this list. You can add it again from the link.";
+            ? @tr("Anyone who has this link will no longer be able to use your internet through it.")
+            : @tr("It will be removed from this list. You can add it again from the link.");
         height: self.preferred-height + 8px;
         vertical-alignment: bottom;
     }
     VerticalLayout {
         padding-top: 24px;
         spacing: 2px;
-        PrimaryButton { text: "DELETE"; trailing-arrow: false; clicked => { root.confirm(); } }
-        TextButton { text: "CANCEL"; clicked => { root.cancel(); } }
+        PrimaryButton { text: @tr("DELETE"); trailing-arrow: false; clicked => { root.confirm(); } }
+        TextButton { text: @tr("CANCEL"); clicked => { root.cancel(); } }
     }
-}
-
-/// A dialog's headline under its micro-label.
-component DialogTitle inherits Text {
-    font-size: 19px;
-    font-weight: 600;
-    letter-spacing: -0.2px;
-    color: Theme.text-primary;
-    wrap: word-wrap;
-    height: self.preferred-height + 14px;
-    vertical-alignment: bottom;
 }
 
 /// Settings › Relays: add or edit one of the user's own relays. The token
@@ -168,14 +160,14 @@ export component RelayDialog inherits Dialog {
         triggered => { root.focus-pending = false; endpoint-field.focus-input(); }
     }
 
-    MicroLabel { text: root.editing ? "EDIT RELAY" : "ADD A RELAY"; height: 12px; }
+    MicroLabel { text: root.editing ? @tr("EDIT RELAY") : @tr("ADD A RELAY"); height: Theme.micro-height; }
     VerticalLayout {
         padding-top: 18px;
         endpoint-field := InputField {
-            label: "RELAY ADDRESS";
-            name: "Relay address";
+            label: @tr("RELAY ADDRESS");
+            name: @tr("Relay address");
             placeholder: "relay.example.org:443";
-            helper: "host:port. For a relay on another protocol, put nz/ or tcptls/ in front.";
+            helper: @tr("host:port. For a relay on another protocol, put nz/ or tcptls/ in front.");
             error: root.error;
             text <=> root.endpoint;
             accepted => { root.save(); }
@@ -184,20 +176,20 @@ export component RelayDialog inherits Dialog {
     VerticalLayout {
         padding-top: 20px;
         InputField {
-            label: "TOKEN — OPTIONAL";
-            name: "Token";
+            label: @tr("TOKEN — OPTIONAL");
+            name: @tr("Token");
             password: true;
-            placeholder: root.had-token && !root.clear-token ? "Set — type to replace it" : "If the relay requires one";
-            helper: "It is sent to the relay and never goes into your links.";
+            placeholder: root.had-token && !root.clear-token ? @tr("Set — type to replace it") : @tr("If the relay requires one");
+            helper: @tr("It is sent to the relay and never goes into your links.");
             text <=> root.token;
             accepted => { root.save(); }
         }
     }
     if root.had-token : HorizontalLayout {
         padding-top: 6px;
-        alignment: start;
+        alignment: Theme.at-start;
         MicroButton {
-            text: root.clear-token ? "KEEP THE TOKEN" : "REMOVE THE TOKEN";
+            text: root.clear-token ? @tr("KEEP THE TOKEN") : @tr("REMOVE THE TOKEN");
             text-color: Theme.text-muted;
             clicked => { root.clear-token = !root.clear-token; root.token = ""; }
         }
@@ -205,8 +197,8 @@ export component RelayDialog inherits Dialog {
     VerticalLayout {
         padding-top: 24px;
         spacing: 2px;
-        PrimaryButton { text: "SAVE RELAY"; enabled: !root.busy; clicked => { root.save(); } }
-        TextButton { text: "CANCEL"; clicked => { root.cancel(); } }
+        PrimaryButton { text: @tr("SAVE RELAY"); enabled: !root.busy; clicked => { root.save(); } }
+        TextButton { text: @tr("CANCEL"); clicked => { root.cancel(); } }
     }
 }
 
@@ -223,18 +215,18 @@ export component RemoveRelayDialog inherits Dialog {
         triggered => { root.focus-pending = false; root.focus-keys(); }
     }
 
-    MicroLabel { text: "REMOVE RELAY"; height: 12px; }
-    DialogTitle { text: "Remove «" + root.endpoint + "»?"; }
+    MicroLabel { text: @tr("REMOVE RELAY"); height: Theme.micro-height; }
+    DialogTitle { text: @tr("Remove «{}»?", root.endpoint); }
     BodyText {
-        text: "Links you have already made keep using it. New links won't.";
+        text: @tr("Links you have already made keep using it. New links won't.");
         height: self.preferred-height + 8px;
         vertical-alignment: bottom;
     }
     VerticalLayout {
         padding-top: 24px;
         spacing: 2px;
-        PrimaryButton { text: "REMOVE"; trailing-arrow: false; clicked => { root.confirm(); } }
-        TextButton { text: "CANCEL"; clicked => { root.cancel(); } }
+        PrimaryButton { text: @tr("REMOVE"); trailing-arrow: false; clicked => { root.confirm(); } }
+        TextButton { text: @tr("CANCEL"); clicked => { root.cancel(); } }
     }
 }
 
@@ -253,8 +245,8 @@ export component RequiredDialog inherits Dialog {
         triggered => { root.focus-pending = false; root.focus-keys(); }
     }
 
-    MicroLabel { text: "TELEMETRY REQUIRED"; height: 12px; }
-    DialogTitle { text: "Telemetry stays on"; }
+    MicroLabel { text: @tr("TELEMETRY REQUIRED"); height: Theme.micro-height; }
+    DialogTitle { text: @tr("Telemetry stays on"); }
     BodyText {
         text: root.message;
         height: self.preferred-height + 8px;
@@ -263,7 +255,7 @@ export component RequiredDialog inherits Dialog {
     VerticalLayout {
         padding-top: 24px;
         spacing: 2px;
-        PrimaryButton { text: "KEEP ENABLED"; trailing-arrow: false; clicked => { root.keep(); } }
-        TextButton { text: "CONTACT SUPPORT"; clicked => { root.contact(); } }
+        PrimaryButton { text: @tr("KEEP ENABLED"); trailing-arrow: false; clicked => { root.keep(); } }
+        TextButton { text: @tr("CONTACT SUPPORT"); clicked => { root.contact(); } }
     }
 }

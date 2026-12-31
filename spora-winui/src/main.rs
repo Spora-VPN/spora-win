@@ -8,6 +8,7 @@
 //! the window is closed.
 
 mod grpc;
+mod i18n;
 mod settings;
 mod store;
 mod toast;
@@ -15,6 +16,7 @@ mod tray;
 
 use grpc::GrpcClient;
 use grpc::proto::*;
+use i18n::{tr, trf, upper};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -128,6 +130,8 @@ enum Pane {
 #[derive(Clone, Debug)]
 struct Banner {
     text: String,
+    /// It says the service can't be reached: gone once it is.
+    offline: bool,
     /// Offer OPEN SETTINGS (the relays are the fix).
     settings: bool,
 }
@@ -136,7 +140,16 @@ impl Banner {
     fn plain(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
+            offline: false,
             settings: false,
+        }
+    }
+
+    /// An action that has to wait for the service.
+    fn offline() -> Self {
+        Self {
+            offline: true,
+            ..Self::plain(tr("Can't reach the Spora service yet. Retrying…"))
         }
     }
 }
@@ -334,8 +347,35 @@ fn zoned(ts: i64, tz: jiff::tz::TimeZone) -> Option<jiff::Zoned> {
 
 fn fmt_date(ts: i64) -> String {
     zoned(ts, jiff::tz::TimeZone::system())
-        .map(|d| d.strftime("%-d %B %Y").to_string())
+        .map(|d| day_month_year(d.date()))
         .unwrap_or_default()
+}
+
+fn day_month(d: jiff::civil::Date) -> String {
+    // The day and the month's name.
+    trf("{0} {1}", &[&d.day(), &month(d.month())])
+}
+
+fn day_month_year(d: jiff::civil::Date) -> String {
+    // The day, the month's name and the year.
+    trf("{0} {1} {2}", &[&d.day(), &month(d.month()), &d.year()])
+}
+
+fn month(m: i8) -> &'static str {
+    match m {
+        1 => tr("January"),
+        2 => tr("February"),
+        3 => tr("March"),
+        4 => tr("April"),
+        5 => tr("May"),
+        6 => tr("June"),
+        7 => tr("July"),
+        8 => tr("August"),
+        9 => tr("September"),
+        10 => tr("October"),
+        11 => tr("November"),
+        _ => tr("December"),
+    }
 }
 
 fn fmt_datetime(ts: i64) -> String {
@@ -351,13 +391,14 @@ fn fmt_datetime_on(d: &jiff::Zoned, today: jiff::civil::Date) -> String {
     let day = d.date();
     let time = d.strftime("%H:%M");
     if day == today {
-        format!("today, {time}")
+        trf("today, {}", &[&time])
     } else if day.tomorrow().ok() == Some(today) {
-        format!("yesterday, {time}")
+        trf("yesterday, {}", &[&time])
     } else if day.year() == today.year() {
-        format!("{}, {time}", d.strftime("%-d %B"))
+        // A date and a time.
+        trf("{0}, {1}", &[&day_month(day), &time])
     } else {
-        format!("{}, {time}", d.strftime("%-d %B %Y"))
+        trf("{0}, {1}", &[&day_month_year(day), &time])
     }
 }
 
@@ -557,14 +598,14 @@ fn status_lines(s: &AppState) -> Vec<StatusLine> {
         match s.status(&c.id) {
             Status::Connected => lines.push(line(
                 "active",
-                format!("↓ CONNECTED — {}", c.label.to_uppercase()),
-                "↓ CONNECTED",
+                trf("↓ CONNECTED — {}", &[&upper(&c.label)]),
+                tr("↓ CONNECTED"),
                 "success",
             )),
             Status::Connecting => lines.push(line(
                 "pending",
-                format!("↓ CONNECTING VIA «{}»…", c.label.to_uppercase()),
-                "↓ CONNECTING…",
+                trf("↓ CONNECTING VIA «{}»…", &[&upper(&c.label)]),
+                tr("↓ CONNECTING…"),
                 "pending",
             )),
             _ => {}
@@ -575,19 +616,19 @@ fn status_lines(s: &AppState) -> Vec<StatusLine> {
         .shared
         .iter()
         .filter(|c| s.status(&c.id) == Status::Sharing)
-        .map(|c| c.label.to_uppercase())
+        .map(|c| upper(&c.label))
         .collect();
     if !sharing.is_empty() {
         // Names up to two, a count past that (canvas 3b).
         let tail = if sharing.len() <= 2 {
-            sharing.join(", ")
+            sharing.join(tr(", "))
         } else {
             sharing.len().to_string()
         };
         lines.push(line(
             "active",
-            format!("↑ SHARING — {tail}"),
-            "↑ SHARING",
+            trf("↑ SHARING — {}", &[&tail]),
+            tr("↑ SHARING"),
             "success",
         ));
     }
@@ -598,8 +639,8 @@ fn status_lines(s: &AppState) -> Vec<StatusLine> {
     {
         lines.push(line(
             "pending",
-            "↑ STARTING…".into(),
-            "↑ STARTING…",
+            tr("↑ STARTING…").into(),
+            tr("↑ STARTING…"),
             "pending",
         ));
     }
@@ -613,7 +654,7 @@ fn status_lines(s: &AppState) -> Vec<StatusLine> {
             .map(|(friendly, _)| friendly.clone());
         match error {
             Some(sentence) => lines.push(line("error", sentence.clone(), &sentence, "error")),
-            None => lines.push(line("", "OFFLINE".into(), "OFFLINE", "muted")),
+            None => lines.push(line("", tr("OFFLINE").into(), tr("OFFLINE"), "muted")),
         }
     }
     lines
@@ -700,7 +741,7 @@ fn render(ctx: &Ctx) {
     );
     app.set_banner_action(
         if s.banner.as_ref().is_some_and(|b| b.settings) {
-            "OPEN SETTINGS"
+            tr("OPEN SETTINGS")
         } else {
             ""
         }
@@ -874,7 +915,7 @@ async fn run_share(ctx: Ctx, grpc: GrpcClient, id: String, share: Vec<u8>) {
             log::error!("Share RPC failed: {e}");
             let mut s = ctx.lock();
             if s.rt(&id).generation == my_gen {
-                s.set_error(&id, "Couldn't start sharing.", e);
+                s.set_error(&id, tr("Couldn't start sharing."), grpc::shown(&e));
                 s.leave_creating(&id);
             }
             drop(s);
@@ -896,14 +937,14 @@ async fn run_share(ctx: Ctx, grpc: GrpcClient, id: String, share: Vec<u8>) {
                 if s.rt(&id).generation == my_gen {
                     let was_live = s.status(&id).is_active();
                     let label = s.label(Role::Share, &id);
-                    s.set_error(&id, "Sharing was interrupted.", status.to_string());
+                    s.set_error(&id, tr("Sharing was interrupted."), status.to_string());
                     s.leave_creating(&id);
                     ended_in_error = true;
                     drop(s);
                     if was_live {
                         toast::show(
-                            "Sharing interrupted",
-                            &format!("«{label}» is no longer shared."),
+                            tr("Sharing interrupted"),
+                            &trf("«{}» is no longer shared.", &[&label]),
                         );
                     }
                 }
@@ -938,7 +979,10 @@ async fn run_share(ctx: Ctx, grpc: GrpcClient, id: String, share: Vec<u8>) {
                 s.store.touch_shared(&id);
                 let label = s.label(Role::Share, &id);
                 drop(s);
-                toast::show("Sharing", &format!("«{label}» is now using your internet."));
+                toast::show(
+                    tr("Sharing"),
+                    &trf("«{}» is now using your internet.", &[&label]),
+                );
                 ctx.refresh();
             }
             share_event::Event::Error(err) => {
@@ -946,23 +990,25 @@ async fn run_share(ctx: Ctx, grpc: GrpcClient, id: String, share: Vec<u8>) {
                 let label = s.label(Role::Share, &id);
                 let lost = err.code == ShareErrorCode::IdentityMismatch as i32;
                 if lost {
-                    s.set_link_lost(&id, settings::LINK_RESET, err.message.clone());
+                    s.set_link_lost(&id, settings::link_reset(), err.message.clone());
                 } else {
-                    s.set_error(&id, "Couldn't start sharing.", err.message.clone());
+                    s.set_error(&id, tr("Couldn't start sharing."), err.message.clone());
                 }
                 s.leave_creating(&id);
                 drop(s);
                 if lost {
                     toast::show(
-                        "Couldn't start sharing",
-                        &format!(
-                            "«{label}»: this link no longer works. Make a new link and send it again."
+                        tr("Couldn't start sharing"),
+                        &trf(
+                            "«{}»: this link no longer works. Make a new link and send it again.",
+                            &[&label],
                         ),
                     );
                 } else {
                     toast::show(
-                        "Couldn't start sharing",
-                        &format!("«{label}»: {}", err.message),
+                        tr("Couldn't start sharing"),
+                        // A name and the underlying (English) message.
+                        &trf("«{0}»: {1}", &[&label, &err.message]),
                     );
                 }
                 ended_in_error = true;
@@ -976,9 +1022,9 @@ async fn run_share(ctx: Ctx, grpc: GrpcClient, id: String, share: Vec<u8>) {
             }
             share_event::Event::ConnLogDegraded(d) => {
                 log::error!("Connection log degraded: {}", d.detail);
-                s.banner = Some(Banner::plain(format!(
+                s.banner = Some(Banner::plain(trf(
                     "The connection log couldn't be written: {}",
-                    d.detail
+                    &[&d.detail],
                 )));
                 drop(s);
                 ctx.refresh();
@@ -1023,7 +1069,7 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
             log::error!("Connect RPC failed: {e}");
             let mut s = ctx.lock();
             if s.rt(&id).generation == my_gen {
-                s.set_error(&id, "Couldn't connect.", e);
+                s.set_error(&id, tr("Couldn't connect."), grpc::shown(&e));
             }
             drop(s);
             ctx.refresh();
@@ -1042,13 +1088,13 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
                 if s.rt(&id).generation == my_gen {
                     let was_live = s.status(&id).is_active();
                     let label = s.label(Role::Use, &id);
-                    s.set_error(&id, "Connection lost.", status.to_string());
+                    s.set_error(&id, tr("Connection lost."), status.to_string());
                     ended_in_error = true;
                     drop(s);
                     if was_live {
                         toast::show(
-                            "Connection lost",
-                            &format!("Couldn't stay connected via «{label}»."),
+                            tr("Connection lost"),
+                            &trf("Couldn't stay connected via «{}».", &[&label]),
                         );
                     }
                 }
@@ -1070,8 +1116,8 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
                 let label = s.label(Role::Use, &id);
                 drop(s);
                 toast::show(
-                    "Connected",
-                    &format!("Your traffic goes through «{label}»."),
+                    tr("Connected"),
+                    &trf("Your traffic goes through «{}».", &[&label]),
                 );
                 ctx.refresh();
             }
@@ -1080,12 +1126,12 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
                 let was_connected = s.status(&id) == Status::Connected;
                 let label = s.label(Role::Use, &id);
                 // A drop we did not ask for is an error the user must see.
-                s.set_error(&id, "Connection lost.", d.reason.clone());
+                s.set_error(&id, tr("Connection lost."), d.reason.clone());
                 drop(s);
                 if was_connected {
                     toast::show(
-                        "Connection lost",
-                        &format!("Couldn't stay connected via «{label}»."),
+                        tr("Connection lost"),
+                        &trf("Couldn't stay connected via «{}».", &[&label]),
                     );
                 }
                 ended_in_error = true;
@@ -1097,7 +1143,7 @@ async fn run_use(ctx: Ctx, grpc: GrpcClient, id: String, url: String) {
                 let (friendly, toast_text) = connect_error_text(err.code, &label);
                 s.set_error(&id, friendly, err.message.clone());
                 drop(s);
-                toast::show("Couldn't connect", &toast_text);
+                toast::show(tr("Couldn't connect"), &toast_text);
                 ended_in_error = true;
                 break;
             }
@@ -1137,9 +1183,7 @@ fn start(ctx: &Ctx, role: Role, id: &str) {
         return;
     }
     let Some(grpc) = ctx.client() else {
-        s.banner = Some(Banner::plain(
-            "Can't reach the Spora service yet. Retrying…",
-        ));
+        s.banner = Some(Banner::offline());
         drop(s);
         render(ctx);
         return;
@@ -1259,9 +1303,7 @@ fn make_link(ctx: &Ctx, app: &AppWindow, replace: Option<String>) {
         return;
     }
     let Some(grpc) = ctx.client() else {
-        s.banner = Some(Banner::plain(
-            "Can't reach the Spora service yet. Retrying…",
-        ));
+        s.banner = Some(Banner::offline());
         drop(s);
         render(ctx);
         return;
@@ -1309,8 +1351,8 @@ fn make_link(ctx: &Ctx, app: &AppWindow, replace: Option<String>) {
                 s.creating = None;
                 s.creating_replaces = false;
                 s.banner = Some(Banner {
-                    text,
                     settings: fix,
+                    ..Banner::plain(text)
                 });
                 s.select_fallback();
             }
@@ -1318,7 +1360,10 @@ fn make_link(ctx: &Ctx, app: &AppWindow, replace: Option<String>) {
                 log::error!("MakeShare failed: {e}");
                 s.creating = None;
                 s.creating_replaces = false;
-                s.banner = Some(Banner::plain(format!("Couldn't create a link. {e}")));
+                s.banner = Some(Banner::plain(trf(
+                    "Couldn't create a link. {}",
+                    &[&grpc::shown(&e)],
+                )));
                 s.select_fallback();
             }
         }
@@ -1327,31 +1372,35 @@ fn make_link(ctx: &Ctx, app: &AppWindow, replace: Option<String>) {
     });
 }
 
-/// The link asks for a newer Spora than this one.
-const APP_OUTDATED: &str =
-    "This link needs a newer version of Spora. Update the app and try again.";
-/// The sharer answered and runs an older Spora than the link lets it.
-const SHARER_OUTDATED: &str = "The device that shares this connection has an older version of \
-     Spora. Ask whoever sent you the link to update Spora there.";
-
 /// What a failed connect says in the window and in its toast, by the
 /// service's code for it: the two failures only an update settles say whose
 /// update, everything else is "couldn't connect".
 fn connect_error_text(code: i32, label: &str) -> (&'static str, String) {
     if code == ConnectErrorCode::AppOutdated as i32 {
         (
-            APP_OUTDATED,
-            format!("«{label}» needs a newer version of Spora. Update Spora and try again."),
+            // The link asks for a newer Spora than this one.
+            tr("This link needs a newer version of Spora. Update the app and try again."),
+            trf(
+                "«{}» needs a newer version of Spora. Update Spora and try again.",
+                &[&label],
+            ),
         )
     } else if code == ConnectErrorCode::SharerOutdated as i32 {
         (
-            SHARER_OUTDATED,
-            format!("«{label}» is shared from an older version of Spora, which has to be updated there."),
+            // The sharer answered and runs an older Spora than the link lets it.
+            tr(
+                "The device that shares this connection has an older version of Spora. \
+                 Ask whoever sent you the link to update Spora there.",
+            ),
+            trf(
+                "«{}» is shared from an older version of Spora, which has to be updated there.",
+                &[&label],
+            ),
         )
     } else {
         (
-            "Couldn't connect.",
-            format!("Couldn't connect via «{label}»."),
+            tr("Couldn't connect."),
+            trf("Couldn't connect via «{}».", &[&label]),
         )
     }
 }
@@ -1418,7 +1467,7 @@ fn open_connect_dialog(app: &AppWindow, url: &str) {
 /// link, otherwise add one; then connect.
 fn dialog_save(ctx: &Ctx, app: &AppWindow, url: &str, name: &str) {
     let Some(url) = convert_spora_url(url) else {
-        app.set_dialog_url_error("That doesn't look like a Spora link.".into());
+        app.set_dialog_url_error(tr("That doesn't look like a Spora link.").into());
         return;
     };
     app.set_show_connect_dialog(false);
@@ -1562,7 +1611,7 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         id
     };
     let mom = share(
-        "Mom's phone",
+        tr("Mom's phone"),
         Status::Sharing,
         "https://spora.to/s/4kd02mze7q",
         t - 141 * day,
@@ -1570,7 +1619,7 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         None,
     );
     let alesya = share(
-        "Alesya's phone",
+        tr("Alesya's phone"),
         Status::Starting,
         "https://spora.to/s/8h2ks0qz1a",
         t - 30 * day,
@@ -1578,18 +1627,18 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         None,
     );
     let work = share(
-        "Work laptop",
+        tr("Work laptop"),
         Status::Error,
         "https://spora.to/s/0pl3mx7bq2",
         t - 12 * day,
         t - day,
         Some((
-            "Couldn't start sharing.",
+            tr("Couldn't start sharing."),
             "relay handshake timed out (relay.spora.to:443)",
         )),
     );
     share(
-        "Old tablet",
+        tr("Old tablet"),
         Status::Inactive,
         "https://spora.to/s/x91ke2n0ma",
         t - 200 * day,
@@ -1610,14 +1659,14 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         id
     };
     let dana = link(
-        "Dana's home",
+        tr("Dana's home"),
         Status::Connected,
         "https://spora.to/s/7f3kq2w8r1?r=relay.spora.to:443",
         t - 101 * day,
         t - 120,
     );
     link(
-        "Flat in Berlin",
+        tr("Flat in Berlin"),
         Status::Inactive,
         "https://spora.to/s/2nn7x0ab3c",
         t - 60 * day,
@@ -1632,6 +1681,18 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
             s.selected = Some((Role::Share, mom));
             s.pane = Pane::NewShare;
         }
+        "connect" => open_connect_dialog(app, ""),
+        "delete" => {
+            app.set_delete_role("share".into());
+            app.set_delete_label(tr("Mom's phone").into());
+            app.set_show_delete_dialog(true);
+        }
+        "rename" => {
+            s.selected = Some((Role::Use, dana));
+            s.pane = Pane::Detail;
+            app.set_rename_text(tr("Dana's home").into());
+            app.set_renaming(true);
+        }
         "creating" => {
             s.selected = Some((Role::Share, mom));
             s.pane = Pane::Creating;
@@ -1640,9 +1701,9 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
         "banner" => {
             s.selected = Some((Role::Use, dana));
             s.pane = Pane::Detail;
-            s.banner = Some(Banner::plain(
+            s.banner = Some(Banner::plain(tr(
                 "Couldn't connect. Ask your friend for a new link.",
-            ));
+            )));
         }
         "error" => {
             // Nothing live, one failed share: the error is the headline
@@ -1662,7 +1723,7 @@ fn seed_demo(s: &mut AppState, app: &AppWindow, mode: &str) {
                 rt.status = Status::Inactive;
                 rt.started_at = None;
             }
-            s.set_link_lost(&work, settings::LINK_RESET, "");
+            s.set_link_lost(&work, settings::link_reset(), "");
             s.selected = Some((Role::Share, work));
             s.pane = Pane::Detail;
         }
@@ -1733,8 +1794,20 @@ fn main() {
         .build()
         .expect("failed to build tokio runtime");
 
+    // The language before any text is made; Slint takes it once its first
+    // component exists, and the direction is each window's own global.
+    i18n::init();
     let app = AppWindow::new().unwrap();
     let flyout = TrayFlyout::new().unwrap();
+    if let Err(e) = slint::select_bundled_translation(i18n::language()) {
+        log::error!("language: {e}");
+    }
+    app.global::<Script>().set_rtl(i18n::rtl());
+    app.global::<Script>().set_accents(i18n::language() != "en");
+    flyout.global::<Script>().set_rtl(i18n::rtl());
+    flyout
+        .global::<Script>()
+        .set_accents(i18n::language() != "en");
 
     let mut state = AppState {
         store: if demo_mode.is_some() {
@@ -1849,10 +1922,7 @@ fn main() {
                         tokio::spawn(settings::poll(ctx2.clone()));
                         let mut s = ctx2.lock();
                         s.service_online = true;
-                        if s.banner
-                            .as_ref()
-                            .is_some_and(|b| b.text.starts_with("Can't reach the Spora service"))
-                        {
+                        if s.banner.as_ref().is_some_and(|b| b.offline) {
                             s.banner = None;
                         }
                         drop(s);
@@ -1863,8 +1933,10 @@ fn main() {
                         attempts += 1;
                         log::warn!("gRPC connect failed, retrying in 2s: {e}");
                         if attempts == 3 {
-                            ctx2.lock().banner =
-                                Some(Banner::plain("Can't reach the Spora service. Retrying…"));
+                            ctx2.lock().banner = Some(Banner {
+                                offline: true,
+                                ..Banner::plain(tr("Can't reach the Spora service. Retrying…"))
+                            });
                             ctx2.refresh();
                         }
                         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -2279,11 +2351,20 @@ mod tests {
     #[test]
     fn a_connect_error_only_an_update_settles_says_whose() {
         let (app, toast) = connect_error_text(ConnectErrorCode::AppOutdated as i32, "Dana");
-        assert_eq!(app, APP_OUTDATED);
-        assert!(toast.contains("«Dana»") && toast.contains("Update Spora"), "{toast}");
+        assert!(app.starts_with("This link needs a newer version"), "{app}");
+        assert!(
+            toast.contains("«Dana»") && toast.contains("Update Spora"),
+            "{toast}"
+        );
         let (sharer, toast) = connect_error_text(ConnectErrorCode::SharerOutdated as i32, "Dana");
-        assert_eq!(sharer, SHARER_OUTDATED);
-        assert!(toast.contains("«Dana»") && toast.contains("older version"), "{toast}");
+        assert!(
+            sharer.contains("has an older version of Spora. Ask"),
+            "{sharer}"
+        );
+        assert!(
+            toast.contains("«Dana»") && toast.contains("older version"),
+            "{toast}"
+        );
         // Any other code, one a later service adds included.
         for code in [ConnectErrorCode::Unspecified as i32, 99] {
             let (other, toast) = connect_error_text(code, "Dana");
@@ -2320,7 +2401,7 @@ mod tests {
         // 2026-11-21 14:05:09 UTC.
         let ts = 1_795_269_909;
         let d = zoned(ts, TimeZone::UTC).unwrap();
-        assert_eq!(d.strftime("%-d %B %Y").to_string(), "21 November 2026");
+        assert_eq!(day_month_year(d.date()), "21 November 2026");
         let on = |y, m, day| fmt_datetime_on(&d, jiff::civil::date(y, m, day));
         assert_eq!(on(2026, 11, 21), "today, 14:05");
         assert_eq!(on(2026, 11, 22), "yesterday, 14:05");

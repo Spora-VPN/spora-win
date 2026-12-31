@@ -3,11 +3,26 @@
 // activity strip while live, the info card, the toggle card, and the footer actions.
 
 import { Theme, ConnectionItem } from "theme.slint";
-import { MicroLabel, StatusText, DataText, BodyText, BodySmText, StatusShape, Tone,
+import { MicroLabel, StatusText, OneLine, DataText, BodyText, BodySmText, ShapeCell, Tone,
          SporaToggle, ActionButton, MicroButton, InputField, ActivityStrip, ActionCard, Card, InfoRow,
          CopyIcon } from "components.slint";
 
-/// Shape + status text (+ elapsed time) row.
+/// The shape, level with the status row's first line.
+component RowShape inherits Rectangle {
+    in property <string> shape;
+    width: 8px;
+    ShapeCell { shape: root.shape; height: Theme.status-height; y: 0; }
+}
+
+component ElapsedCell inherits HorizontalLayout {
+    in property <string> text;
+    height: Theme.status-height;
+    padding-left: Theme.rtl ? 0px : 6px;
+    padding-right: Theme.rtl ? 6px : 0px;
+    DataText { text: root.text; color: Theme.text-muted; }
+}
+
+/// Shape + status text (+ elapsed time) row; an error sentence wraps.
 component StatusRow inherits HorizontalLayout {
     in property <string> shape;
     in property <string> text;
@@ -15,23 +30,42 @@ component StatusRow inherits HorizontalLayout {
     in property <string> elapsed;
     in property <bool> sentence: false;   // error sentences are sans, not mono
     spacing: 8px;
-    alignment: start;
-    height: 12px;
-    if shape != "" : Rectangle {
-        width: 8px;
-        StatusShape { state: shape; y: (parent.height - self.height) / 2; }
-    }
-    if !sentence : StatusText { text: root.text; color: Tone.color(root.tone); }
+    alignment: sentence ? LayoutAlignment.stretch : Theme.at-start;
+    if elapsed != "" && Theme.rtl : ElapsedCell { text: root.elapsed; }
+    if shape != "" && !Theme.rtl : RowShape { shape: root.shape; }
+    if !sentence : StatusText { text: root.text; color: Tone.color(root.tone); height: Theme.status-height; }
     if sentence : Text {
         text: root.text;
         font-size: 11.5px;
         color: Theme.error;
+        // One line keeps the 12px of the mono status; more lines add theirs.
+        height: max(Theme.status-height, self.preferred-height - (Theme.rtl ? 0px : 3px));
         vertical-alignment: center;
+        horizontal-alignment: Theme.text-start;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
     }
-    if elapsed != "" : HorizontalLayout {
-        padding-left: 6px;
-        DataText { text: root.elapsed; color: Theme.text-muted; }
-    }
+    if shape != "" && Theme.rtl : RowShape { shape: root.shape; }
+    if elapsed != "" && !Theme.rtl : ElapsedCell { text: root.elapsed; }
+}
+
+component BannerAction inherits VerticalLayout {
+    in property <string> text;
+    in property <color> text-color: Theme.text-primary;
+    callback clicked();
+    alignment: center;
+    MicroButton { text: root.text; text-color: root.text-color; clicked => { root.clicked(); } }
+}
+
+component BannerActions inherits HorizontalLayout {
+    in property <string> action-label;
+    callback action();
+    callback dismiss();
+    spacing: 2px;
+    alignment: end;
+    if root.action-label != "" && !Theme.rtl : BannerAction { text: root.action-label; clicked => { root.action(); } }
+    BannerAction { text: @tr("DISMISS"); text-color: Theme.text-muted; clicked => { root.dismiss(); } }
+    if root.action-label != "" && Theme.rtl : BannerAction { text: root.action-label; clicked => { root.action(); } }
 }
 
 export component ErrorBanner inherits Rectangle {
@@ -45,41 +79,94 @@ export component ErrorBanner inherits Rectangle {
     border-color: Theme.border-error;
     border-radius: Theme.radius-card;
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 8px;
+        padding-left: Theme.rtl ? 8px : 14px;
+        padding-right: Theme.rtl ? 14px : 8px;
         padding-top: 10px;
         padding-bottom: 10px;
         spacing: 12px;
         alignment: space-between;
+        if Theme.rtl : BannerActions {
+            action-label: root.action-label;
+            action => { root.action(); }
+            dismiss => { root.dismiss(); }
+        }
         HorizontalLayout {
             spacing: 8px;
             horizontal-stretch: 1;
-            Rectangle { width: 8px; StatusShape { state: "error"; y: (parent.height - self.height) / 2; } }
+            if !Theme.rtl : ShapeCell { shape: "error"; }
             Text {
                 text: root.text;
                 font-size: 12.5px;
                 color: Theme.error-strong;
                 vertical-alignment: center;
+                horizontal-alignment: Theme.text-start;
+                horizontal-stretch: 1;
                 wrap: word-wrap;
-                min-height: 32px;
+                // All of its lines, also in a window at its smallest.
+                min-height: max(32px, self.preferred-height);
             }
+            if Theme.rtl : ShapeCell { shape: "error"; }
         }
-        HorizontalLayout {
-            spacing: 2px;
-            alignment: end;
-            if root.action-label != "" : VerticalLayout {
-                alignment: center;
-                MicroButton { text: root.action-label; clicked => { root.action(); } }
-            }
-            VerticalLayout {
-                alignment: center;
-                MicroButton { text: "DISMISS"; text-color: Theme.text-muted; clicked => { root.dismiss(); } }
-            }
+        if !Theme.rtl : BannerActions {
+            action-label: root.action-label;
+            action => { root.action(); }
+            dismiss => { root.dismiss(); }
         }
     }
 }
 
 // ── Detail (1b/2a/2d) ────────────────────────────────────────────────
+
+/// DONE and CANCEL beside the name being edited.
+component RenameActions inherits Rectangle {
+    callback done();
+    callback cancel();
+    width: max(130px, buttons.preferred-width);
+    buttons := HorizontalLayout {
+        alignment: Theme.at-start;
+        spacing: 4px;
+        padding-top: 10px;
+        if Theme.rtl : MicroButton { text: @tr("CANCEL"); text-color: Theme.text-muted; clicked => { root.cancel(); } }
+        MicroButton { text: @tr("DONE"); clicked => { root.done(); } }
+        if !Theme.rtl : MicroButton { text: @tr("CANCEL"); text-color: Theme.text-muted; clicked => { root.cancel(); } }
+    }
+}
+
+component DetailToggle inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback toggled(bool);
+    width: 40px;
+    SporaToggle {
+        on: root.on;
+        label: root.label;
+        y: (parent.height - self.height) / 2;
+        toggled(v) => { root.toggled(v); }
+    }
+}
+
+component DeleteButton inherits MicroButton {
+    in property <bool> is-share;
+    text: is-share ? @tr("DELETE SHARE") : @tr("DELETE CONNECTION");
+    text-color: Theme.error;
+}
+
+component RenameButton inherits MicroButton {
+    text: @tr("RENAME");
+}
+
+/// Why a running share or connection cannot be deleted; without it, the
+/// room it would take.
+component DeleteHint inherits BodySmText {
+    in property <bool> on;
+    in property <bool> is-share;
+    text: !on ? "" : is-share ? @tr("To delete, stop sharing first.") : @tr("To delete, disconnect first.");
+    vertical-alignment: center;
+    horizontal-alignment: Theme.text-end;
+    wrap: no-wrap;
+    overflow: elide;
+    horizontal-stretch: 1;
+}
 
 export component DetailPane inherits VerticalLayout {
     in property <ConnectionItem> item;
@@ -102,22 +189,22 @@ export component DetailPane inherits VerticalLayout {
     property <bool> needs-link: error && item.error-action == "new-link";
     property <string> shape: active ? "active" : pending ? "pending" : error ? "error" : "";
     property <string> status-text: is-share
-        ? (active ? "↑ SHARING" : pending ? "↑ STARTING…" : "INACTIVE")
-        : (active ? "↓ CONNECTED" : pending ? "↓ CONNECTING VIA «" + item.label.to-uppercase() + "»…" : "INACTIVE");
+        ? (active ? @tr("↑ SHARING") : pending ? @tr("↑ STARTING…") : @tr("INACTIVE"))
+        : (active ? @tr("↓ CONNECTED") : pending ? @tr("↓ CONNECTING VIA «{}»…", Theme.upper(item.label)) : @tr("INACTIVE"));
     property <string> tone: active ? "success" : pending ? "pending" : "muted";
     property <string> toggle-title: is-share
-        ? (active ? "Sharing" : pending ? "Starting…" : "Not sharing")
-        : (active ? "Connected" : pending ? "Connecting…" : "Disconnected");
+        ? (active ? @tr("Sharing") : pending ? @tr("Starting…") : @tr("Not sharing"))
+        : (active ? @tr("Connected") : pending ? @tr("Connecting…") : @tr("Disconnected"));
     property <string> toggle-hint: is-share
-        ? (active ? "Your internet is available at this link."
-           : pending ? "Setting up the link. Turn off to cancel."
-           : needs-link ? "Make a new link and send it again."
-           : error ? "Turn on to try again."
-           : "Turn on to make your internet available at this link.")
-        : (active ? "All this PC's traffic goes through «" + item.label + "»."
-           : pending ? "Reaching «" + item.label + "». Turn off to cancel."
-           : error ? "Turn on to try again."
-           : "Turn on to route this PC's traffic through «" + item.label + "».");
+        ? (active ? @tr("Your internet is available at this link.")
+           : pending ? @tr("Setting up the link. Turn off to cancel.")
+           : needs-link ? @tr("Make a new link and send it again.")
+           : error ? @tr("Turn on to try again.")
+           : @tr("Turn on to make your internet available at this link."))
+        : (active ? @tr("All this PC's traffic goes through «{}».", item.label)
+           : pending ? @tr("Reaching «{}». Turn off to cancel.", item.label)
+           : error ? @tr("Turn on to try again.")
+           : @tr("Turn on to route this PC's traffic through «{}».", item.label));
 
     padding-left: 30px;
     padding-right: 30px;
@@ -131,10 +218,14 @@ export component DetailPane inherits VerticalLayout {
     vertical-stretch: 1;
     spacing: 0;
 
-    MicroLabel {
-        text: (is-share ? "MY SHARES / " : "CONNECTIONS / ") + item.label.to-uppercase();
-        height: 14px;
-        overflow: elide;
+    OneLine {
+        text: is-share ? @tr("MY SHARES / {}", Theme.upper(item.label)) : @tr("CONNECTIONS / {}", Theme.upper(item.label));
+        height: Theme.rtl ? 17px : 14px;
+        font-family: Theme.font-label;
+        font-size: Theme.micro-size;
+        font-weight: 500;
+        letter-spacing: Theme.tracking(1.4px);
+        color: Theme.text-muted;
     }
 
     VerticalLayout {
@@ -144,18 +235,17 @@ export component DetailPane inherits VerticalLayout {
     }
 
     // Name — or its inline editor.
-    if !renaming : Text {
+    if !renaming : OneLine {
         text: item.label;
         font-size: 30px;
         font-weight: 600;
-        letter-spacing: -0.5px;
+        letter-spacing: Theme.tracking(-0.5px);
         color: Theme.text-primary;
-        overflow: elide;
-        height: 46px;
+        height: Theme.rtl ? 52px : 46px;
         vertical-alignment: bottom;
     }
     if renaming : Rectangle {
-        height: 46px;
+        height: Theme.rtl ? 52px : 46px;
         // Focus once the editor exists; focusing from init re-enters layout.
         property <bool> focus-pending: true;
         Timer {
@@ -164,23 +254,30 @@ export component DetailPane inherits VerticalLayout {
             triggered => { focus-pending = false; rename-input.focus(); }
         }
         HorizontalLayout {
-        padding-top: 8px;
+        padding-top: Theme.rtl ? 0px : 8px;   // the caret is taller in Arabic
         spacing: 12px;
+        alignment: Theme.rtl ? LayoutAlignment.end : LayoutAlignment.stretch;
+        if Theme.rtl : RenameActions {
+            done => { root.rename(item.role, item.id, root.rename-text); root.renaming = false; }
+            cancel => { root.renaming = false; }
+        }
         Rectangle {
             horizontal-stretch: 1;
             max-width: 420px;
+            preferred-width: 420px;
             rename-input := TextInput {
                 x: 0;
                 width: parent.width;
                 height: parent.height - 4px;
                 font-size: 30px;
                 font-weight: 600;
-                letter-spacing: -0.5px;
+                letter-spacing: Theme.tracking(-0.5px);
                 color: Theme.text-primary;
                 single-line: true;
                 vertical-alignment: bottom;
+                horizontal-alignment: Theme.text-start;
                 text <=> root.rename-text;
-                accessible-label: "Name";
+                accessible-label: @tr("Name");
                 accepted => { root.rename(item.role, item.id, root.rename-text); root.renaming = false; }
                 key-pressed(event) => {
                     if (event.text == Key.Escape) { root.renaming = false; return accept; }
@@ -189,15 +286,9 @@ export component DetailPane inherits VerticalLayout {
             }
             Rectangle { y: parent.height - 2px; height: 1.5px; background: Theme.text-primary; }
         }
-        Rectangle {
-            width: 130px;
-            HorizontalLayout {
-                alignment: start;
-                spacing: 4px;
-                padding-top: 10px;
-                MicroButton { text: "DONE"; clicked => { root.rename(item.role, item.id, root.rename-text); root.renaming = false; } }
-                MicroButton { text: "CANCEL"; text-color: Theme.text-muted; clicked => { root.renaming = false; } }
-            }
+        if !Theme.rtl : RenameActions {
+            done => { root.rename(item.role, item.id, root.rename-text); root.renaming = false; }
+            cancel => { root.renaming = false; }
         }
         }
     }
@@ -208,9 +299,9 @@ export component DetailPane inherits VerticalLayout {
         alignment: start;
         if item.error-detail != "" : DataText { text: item.error-detail; color: Theme.text-muted; wrap: word-wrap; }
         HorizontalLayout {
-            alignment: start;
+            alignment: Theme.at-start;
             MicroButton {
-                text: needs-link ? "MAKE A NEW LINK →" : "RETRY →";
+                text: needs-link ? @tr("MAKE A NEW LINK →") : @tr("RETRY →");
                 clicked => { root.retry(item.role, item.id); }
             }
         }
@@ -225,9 +316,9 @@ export component DetailPane inherits VerticalLayout {
         padding-top: 22px;
         Card {
             VerticalLayout {
-                InfoRow { label: "LINK"; value: item.link == "" ? "—" : item.link; copyable: item.url != ""; copy => { root.copy(item.url); } }
-                InfoRow { label: "CREATED"; value: item.created == "" ? "—" : item.created; }
-                InfoRow { label: "LAST ACTIVITY"; value: item.last-activity == "" ? "—" : item.last-activity; divider: false; }
+                InfoRow { label: @tr("LINK"); value: item.link == "" ? "—" : item.link; copyable: item.url != ""; copy => { root.copy(item.url); } }
+                InfoRow { label: @tr("CREATED"); date: true; value: item.created == "" ? "—" : item.created; }
+                InfoRow { label: @tr("LAST ACTIVITY"); date: true; value: item.last-activity == "" ? "—" : item.last-activity; divider: false; }
             }
         }
     }
@@ -241,23 +332,16 @@ export component DetailPane inherits VerticalLayout {
                 padding-top: 14px;
                 padding-bottom: 14px;
                 spacing: 14px;
-                alignment: start;
-                Rectangle {
-                    width: 40px;
-                    SporaToggle {
-                        on: root.on;
-                        label: item.label;
-                        y: (parent.height - self.height) / 2;
-                        toggled(v) => { root.toggle(item.id, item.role, v); }
-                    }
-                }
+                alignment: Theme.rtl ? LayoutAlignment.stretch : LayoutAlignment.start;
+                if !Theme.rtl : DetailToggle { on: root.on; label: item.label; toggled(v) => { root.toggle(item.id, item.role, v); } }
                 VerticalLayout {
                     spacing: 2px;
                     alignment: center;
                     horizontal-stretch: 1;
-                    Text { text: toggle-title; font-size: 13.5px; font-weight: 600; color: Theme.text-primary; }
+                    Text { text: toggle-title; font-size: 13.5px; font-weight: 600; color: Theme.text-primary; horizontal-alignment: Theme.text-start; }
                     BodySmText { text: toggle-hint; }
                 }
+                if Theme.rtl : DetailToggle { on: root.on; label: item.label; toggled(v) => { root.toggle(item.id, item.role, v); } }
             }
         }
     }
@@ -267,26 +351,15 @@ export component DetailPane inherits VerticalLayout {
     HorizontalLayout {
         spacing: 12px;
         height: 32px;
+        if Theme.rtl : DeleteHint { on: root.on; is-share: root.is-share; }
         HorizontalLayout {
             spacing: 4px;
-            alignment: start;
-            MicroButton { text: "RENAME"; clicked => { root.rename-text = item.label; root.renaming = true; } }
-            MicroButton {
-                text: is-share ? "DELETE SHARE" : "DELETE CONNECTION";
-                text-color: Theme.error;
-                enabled: !on;
-                clicked => { root.delete(item.role, item.id); }
-            }
+            alignment: Theme.at-start;
+            if Theme.rtl : DeleteButton { is-share: root.is-share; enabled: !on; clicked => { root.delete(item.role, item.id); } }
+            RenameButton { clicked => { root.rename-text = item.label; root.renaming = true; } }
+            if !Theme.rtl : DeleteButton { is-share: root.is-share; enabled: !on; clicked => { root.delete(item.role, item.id); } }
         }
-        if on : BodySmText {
-            text: is-share ? "To delete, stop sharing first." : "To delete, disconnect first.";
-            vertical-alignment: center;
-            horizontal-alignment: right;
-            wrap: no-wrap;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-        if !on : Rectangle { horizontal-stretch: 1; }
+        if !Theme.rtl : DeleteHint { on: root.on; is-share: root.is-share; }
     }
 }
 
@@ -309,10 +382,10 @@ export component EmptyPane inherits Rectangle {
             }
         }
         Text {
-            text: "Your connections will appear here";
+            text: @tr("Your connections will appear here");
             font-size: 22px;
             font-weight: 600;
-            letter-spacing: -0.3px;
+            letter-spacing: Theme.tracking(-0.3px);
             color: Theme.text-primary;
             horizontal-alignment: center;
             height: self.preferred-height + 18px;
@@ -322,7 +395,7 @@ export component EmptyPane inherits Rectangle {
             alignment: center;
             padding-top: 8px;
             BodyText {
-                text: "Share your internet or connect via a friend — links travel by messenger.";
+                text: @tr("Share your internet or connect via a friend — links travel by messenger.");
                 width: 360px;
                 horizontal-alignment: center;
             }
@@ -335,22 +408,28 @@ export component EmptyPane inherits Rectangle {
                 spacing: 12px;
                 ActionCard {
                     height: 150px;
-                    eyebrow: "CREATE A LINK";
-                    title: "Share your internet";
-                    subtitle: "Send a link to someone you trust.";
+                    eyebrow: @tr("CREATE A LINK");
+                    title: @tr("Share your internet");
+                    subtitle: @tr("Send a link to someone you trust.");
                     clicked => { root.share-new(); }
                 }
                 ActionCard {
                     height: 86px;
                     secondary: true;
-                    eyebrow: "HAVE A LINK?";
-                    title: "Connect via friend";
-                    subtitle: "Paste the link a friend sent you.";
+                    eyebrow: @tr("HAVE A LINK?");
+                    title: @tr("Connect via friend");
+                    subtitle: @tr("Paste the link a friend sent you.");
                     clicked => { root.connect-new(); }
                 }
             }
         }
     }
+}
+
+/// The copy mark on the card that shows a new link.
+component LinkCopy inherits Rectangle {
+    width: 16px;
+    CopyIcon { size: 16px; weight: 1.5px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
 }
 
 // ── The busy moment (3a) ─────────────────────────────────────────────
@@ -364,24 +443,25 @@ export component CreatingPane inherits VerticalLayout {
     spacing: 0;
     alignment: start;
 
-    MicroLabel { text: "NEW SHARE"; height: 12px; }
+    MicroLabel { text: @tr("NEW SHARE"); height: Theme.micro-height; }
     VerticalLayout {
         padding-top: 20px;
-        StatusRow { shape: "pending"; text: "↑ CREATING LINK…"; tone: "pending"; }
+        StatusRow { shape: "pending"; text: @tr("↑ CREATING LINK…"); tone: "pending"; }
     }
     Text {
-        text: "One second…";
+        text: @tr("One second…");
         font-size: 26px;
         font-weight: 600;
-        letter-spacing: -0.5px;
+        letter-spacing: Theme.tracking(-0.5px);
         color: Theme.text-primary;
         height: 40px;
         vertical-alignment: bottom;
+        horizontal-alignment: Theme.text-start;
     }
     HorizontalLayout {
-        alignment: start;
+        alignment: Theme.at-start;
         padding-top: 6px;
-        BodySmText { text: "The link will appear here — just copy and send it."; max-width: 340px; }
+        BodySmText { text: @tr("The link will appear here — just copy and send it."); max-width: 340px; }
     }
     VerticalLayout {
         padding-top: 20px;
@@ -393,6 +473,7 @@ export component CreatingPane inherits VerticalLayout {
                 padding-right: 18px;
                 alignment: space-between;
                 spacing: 14px;
+                if Theme.rtl : LinkCopy { }
                 Text {
                     text: "spora.to/s/··········";
                     font-family: Theme.font-mono;
@@ -401,14 +482,14 @@ export component CreatingPane inherits VerticalLayout {
                     color: Theme.text-muted;
                     vertical-alignment: center;
                 }
-                Rectangle { width: 16px; CopyIcon { size: 16px; weight: 1.5px; color: Theme.text-muted; y: (parent.height - self.height) / 2; } }
+                if !Theme.rtl : LinkCopy { }
             }
         }
     }
     HorizontalLayout {
-        alignment: end;
+        alignment: Theme.at-end;
         padding-top: 16px;
-        MicroButton { text: "CANCEL"; text-color: Theme.text-muted; clicked => { root.cancel(); } }
+        MicroButton { text: @tr("CANCEL"); text-color: Theme.text-muted; clicked => { root.cancel(); } }
     }
 }
 
@@ -444,25 +525,24 @@ export component NewSharePane inherits VerticalLayout {
     vertical-stretch: 1;
     spacing: 0;
 
-    MicroLabel { text: "NEW SHARE — LINK READY"; height: 12px; }
+    MicroLabel { text: @tr("NEW SHARE — LINK READY"); height: Theme.micro-height; }
     VerticalLayout {
         padding-top: 22px;
         if !error : StatusRow {
             shape: active ? "active" : pending ? "pending" : "";
-            text: active ? "↑ SHARING" : pending ? "↑ STARTING…" : "INACTIVE";
+            text: active ? @tr("↑ SHARING") : pending ? @tr("↑ STARTING…") : @tr("INACTIVE");
             tone: active ? "success" : pending ? "pending" : "muted";
             elapsed: active ? root.elapsed : "";
         }
         if error : StatusRow { shape: "error"; text: item.error; sentence: true; }
     }
-    Text {
+    OneLine {
         text: item.label;
         font-size: 30px;
         font-weight: 600;
-        letter-spacing: -0.5px;
+        letter-spacing: Theme.tracking(-0.5px);
         color: Theme.text-primary;
-        overflow: elide;
-        height: 46px;
+        height: Theme.rtl ? 52px : 46px;
         vertical-alignment: bottom;
     }
     VerticalLayout {
@@ -470,12 +550,13 @@ export component NewSharePane inherits VerticalLayout {
         Card {
             height: 56px;
             accessible-role: button;
-            accessible-label: "Link";
+            accessible-label: @tr("Link");
             HorizontalLayout {
                 padding-left: 18px;
                 padding-right: 18px;
                 alignment: space-between;
                 spacing: 14px;
+                if Theme.rtl : LinkCopy { }
                 Text {
                     text: item.link;
                     font-family: Theme.font-mono;
@@ -483,39 +564,40 @@ export component NewSharePane inherits VerticalLayout {
                     font-weight: 500;
                     color: Theme.text-primary;
                     vertical-alignment: center;
+                    horizontal-alignment: Theme.text-start;
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
-                Rectangle { width: 16px; CopyIcon { size: 16px; weight: 1.5px; color: Theme.text-muted; y: (parent.height - self.height) / 2; } }
+                if !Theme.rtl : LinkCopy { }
             }
             TouchArea { mouse-cursor: pointer; clicked => { root.copy(item.url); } }
         }
     }
     VerticalLayout {
         padding-top: 14px;
-        ActionButton { text: "COPY LINK"; clicked => { root.copy(item.url); } }
+        ActionButton { text: @tr("COPY LINK"); clicked => { root.copy(item.url); } }
     }
     VerticalLayout {
         padding-top: 10px;
-        BodySmText { text: "Send it in a messenger to someone you trust."; }
+        BodySmText { text: @tr("Send it in a messenger to someone you trust."); }
     }
     HorizontalLayout {
-        alignment: start;
+        alignment: Theme.at-start;
         padding-top: 26px;
         name-field := InputField {
             width: 400px;
-            label: "NAME";
-            name: "Name";
-            placeholder: "Mom's phone";
-            helper: "A name helps you tell who is using your internet.";
+            label: @tr("NAME");
+            name: @tr("Name");
+            placeholder: @tr("Mom's phone");
+            helper: @tr("A name helps you tell who is using your internet.");
             text <=> root.name;
             accepted => { root.done(item.id, root.name); }
         }
     }
     }
     HorizontalLayout {
-        alignment: end;
+        alignment: Theme.at-end;
         height: 32px;
-        MicroButton { text: "DONE"; clicked => { root.done(item.id, root.name); } }
+        MicroButton { text: @tr("DONE"); clicked => { root.done(item.id, root.name); } }
     }
 }

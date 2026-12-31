@@ -1,7 +1,8 @@
 // Window chrome for the frameless main window (design canvas 1b). The
 // window draws no system frame: the top 32px is the caption (it moves the
 // window, double-click maximises, right-click shows the system menu) and
-// the three 46×32 controls sit at the top-right, drawn as 10px ink strokes
+// the three 46×32 controls sit at the top-right (top-left when the window
+// reads right to left), drawn as 10px ink strokes
 // like the design. Resizing at the edges is the backend's own
 // `resize-border-width` handling, not ours.
 
@@ -68,6 +69,27 @@ component ControlButton inherits Rectangle {
     }
 }
 
+component MinimizeButton inherits ControlButton {
+    name: @tr("Minimize");
+    commands: "M0 5h10";
+}
+
+component MaximizeButton inherits ControlButton {
+    in property <bool> maximized;
+    name: root.maximized ? @tr("Restore") : @tr("Maximize");
+    // A 9×9 rounded square; restored shows the second square behind it.
+    commands: root.maximized
+        ? "M2 2.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M2.5 2.5V2a1.5 1.5 0 0 1 1.5 -1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-0.5"
+        : "M2 0.5h6a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-6a1.5 1.5 0 0 1 1.5 -1.5z";
+}
+
+component CloseButton inherits ControlButton {
+    name: @tr("Close");
+    danger: true;
+    weight: 1.1px;
+    commands: "M0.5 0.5l9 9 M9.5 0.5l-9 9";
+}
+
 export component WindowControls inherits HorizontalLayout {
     in property <bool> maximized;
     callback minimize();
@@ -78,24 +100,11 @@ export component WindowControls inherits HorizontalLayout {
     height: 32px;
     spacing: 0;
 
-    ControlButton {
-        name: "Minimize";
-        commands: "M0 5h10";
-        clicked => { root.minimize(); }
-    }
-    ControlButton {
-        name: root.maximized ? "Restore" : "Maximize";
-        // A 9×9 rounded square; restored shows the second square behind it.
-        commands: root.maximized
-            ? "M2 2.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M2.5 2.5V2a1.5 1.5 0 0 1 1.5 -1.5h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-0.5"
-            : "M2 0.5h6a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-6a1.5 1.5 0 0 1 1.5 -1.5z";
-        clicked => { root.toggle-maximize(); }
-    }
-    ControlButton {
-        name: "Close";
-        danger: true;
-        weight: 1.1px;
-        commands: "M0.5 0.5l9 9 M9.5 0.5l-9 9";
-        clicked => { root.close(); }
-    }
+    // Minimise, maximise, close from the inside out: right to left, the
+    // close button is at the window's left edge, as Windows does it.
+    if Theme.rtl : CloseButton { clicked => { root.close(); } }
+    if Theme.rtl : MaximizeButton { maximized: root.maximized; clicked => { root.toggle-maximize(); } }
+    MinimizeButton { clicked => { root.minimize(); } }
+    if !Theme.rtl : MaximizeButton { maximized: root.maximized; clicked => { root.toggle-maximize(); } }
+    if !Theme.rtl : CloseButton { clicked => { root.close(); } }
 }

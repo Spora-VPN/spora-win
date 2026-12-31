@@ -72,7 +72,8 @@ the service's binary path, not assumed.
 The client seeds every screen from `SPORA_UI_DEMO` (`states`, `share`,
 `empty`, `new`, `creating`, `banner`) without touching the service or the
 saved connections, and `SPORA_UI_DEMO_FLYOUT=1|only` opens the flyout
-(`only` hides the main window so `wt shot` finds the flyout). `wt run`
+(`only` hides the main window so `wt shot` finds the flyout).
+`SPORA_UI_LANG=es|ar|en` picks the language. `wt run`
 sets no environment, so launch through the desktop helper:
 
 ```

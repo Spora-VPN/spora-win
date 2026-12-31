@@ -2,7 +2,29 @@
 // one dense surface, the aggregate status in the header, entry actions below.
 
 import { Theme, ConnectionItem, StatusLine } from "theme.slint";
-import { MicroLabel, StatusText, StatusShape, Tone, SporaToggle, MicroButton, PlusIcon, ExternalIcon, BodySmText, Lockup } from "components.slint";
+import { MicroLabel, StatusText, StatusShape, OneLine, Tone, SporaToggle, MicroButton, PlusIcon, ExternalIcon, BodySmText, Lockup } from "components.slint";
+
+component FlyoutRowShape inherits Rectangle {
+    in property <string> shape;
+    width: 8px;
+    if shape != "" : StatusShape { state: shape; y: shape == "error" ? 4px : (parent.height - self.height) / 2; }
+}
+
+component FlyoutRowToggle inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    in property <length> hit-height;
+    in property <bool> top;   // on the name's line, above an error's text
+    callback toggled(bool);
+    width: 40px;
+    SporaToggle {
+        on: root.on;
+        label: root.label;
+        hit-height: root.hit-height;
+        y: root.top ? 0 : (parent.height - self.height) / 2;
+        toggled(v) => { root.toggled(v); }
+    }
+}
 
 component FlyoutRow inherits Rectangle {
     in property <ConnectionItem> item;
@@ -28,42 +50,44 @@ component FlyoutRow inherits Rectangle {
         padding-bottom: 9px;
         spacing: 10px;
         alignment: space-between;
+        if Theme.rtl : FlyoutRowToggle {
+            on: root.on;
+            label: item.label;
+            hit-height: min(48px, root.height);
+            top: root.error;
+            toggled(v) => { root.toggle(v); }
+        }
         HorizontalLayout {
             spacing: 8px;
-            alignment: start;
+            alignment: Theme.rtl ? LayoutAlignment.stretch : LayoutAlignment.start;
             horizontal-stretch: 1;
-            Rectangle {
-                width: 8px;
-                if shape != "" : StatusShape { state: shape; y: error ? 4px : (parent.height - self.height) / 2; }
-            }
+            if !Theme.rtl : FlyoutRowShape { shape: root.shape; }
             text-col := VerticalLayout {
                 spacing: 3px;
                 alignment: center;
                 horizontal-stretch: 1;
-                Text {
+                OneLine {
                     text: item.label;
                     font-size: 13px;
                     font-weight: 500;
                     color: (on || error) ? Theme.text-primary : Theme.text-muted;
-                    overflow: elide;
+                    vertical-alignment: top;
                 }
-                if error : Text { text: item.error; font-size: 11.5px; color: Theme.error; wrap: word-wrap; }
+                if error : Text { text: item.error; font-size: 11.5px; color: Theme.error; wrap: word-wrap; horizontal-alignment: Theme.text-start; }
                 if error : HorizontalLayout {
-                    alignment: start;
+                    alignment: Theme.at-start;
                     padding-top: 3px;
-                    MicroButton { text: item.error-action == "new-link" ? "MAKE A NEW LINK →" : "RETRY →"; clicked => { root.retry(); } }
+                    MicroButton { text: item.error-action == "new-link" ? @tr("MAKE A NEW LINK →") : @tr("RETRY →"); clicked => { root.retry(); } }
                 }
             }
+            if Theme.rtl : FlyoutRowShape { shape: root.shape; }
         }
-        Rectangle {
-            width: 40px;
-            SporaToggle {
-                on: root.on;
-                label: item.label;
-                hit-height: min(48px, root.height);
-                y: error ? 0 : (parent.height - self.height) / 2;
-                toggled(v) => { root.toggle(v); }
-            }
+        if !Theme.rtl : FlyoutRowToggle {
+            on: root.on;
+            label: item.label;
+            hit-height: min(48px, root.height);
+            top: root.error;
+            toggled(v) => { root.toggle(v); }
         }
     }
     ta := TouchArea {
@@ -78,7 +102,17 @@ component FlyoutSection inherits VerticalLayout {
     padding-right: 14px;
     padding-top: 12px;
     padding-bottom: 4px;
-    MicroLabel { text: root.text; height: 12px; }
+    MicroLabel { text: root.text; height: Theme.micro-height; }
+}
+
+component FlyoutPlus inherits Rectangle {
+    width: 13px;
+    PlusIcon { size: 13px; weight: 1.6px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
+}
+
+component FlyoutExternal inherits Rectangle {
+    width: 13px;
+    ExternalIcon { size: 13px; weight: 1.6px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
 }
 
 component FlyoutAction inherits Rectangle {
@@ -95,16 +129,24 @@ component FlyoutAction inherits Rectangle {
         padding-left: 14px;
         padding-right: 14px;
         spacing: 8px;
-        alignment: space-between;
+        // One cell (no "external" icon) packs to the side the row starts on.
+        alignment: external ? LayoutAlignment.space-between : Theme.at-start;
+        if external && Theme.rtl : FlyoutExternal { }
         HorizontalLayout {
             spacing: 8px;
-            alignment: start;
-            if plus : Rectangle { width: 13px; PlusIcon { size: 13px; weight: 1.6px; color: Theme.text-muted; y: (parent.height - self.height) / 2; } }
+            alignment: Theme.at-start;
+            if plus && !Theme.rtl : FlyoutPlus { }
             Text { text: root.label; font-size: 12.5px; font-weight: 500; color: Theme.text-primary; vertical-alignment: center; }
+            if plus && Theme.rtl : FlyoutPlus { }
         }
-        if external : Rectangle { width: 13px; ExternalIcon { size: 13px; weight: 1.6px; color: Theme.text-muted; y: (parent.height - self.height) / 2; } }
+        if external && !Theme.rtl : FlyoutExternal { }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component FlyoutLockup inherits Rectangle {
+    width: lockup.width;
+    lockup := Lockup { mark: 18px; wordmark-size: 11px; tracking: 2.2px; gap: 8px; y: (parent.height - self.height) / 2; }
 }
 
 export component TrayFlyout inherits Window {
@@ -116,7 +158,7 @@ export component TrayFlyout inherits Window {
     // and whichever layout stretches would swallow the difference.
     height: content.preferred-height;
     background: Theme.surface-card;
-    default-font-family: "IBM Plex Sans";
+    default-font-family: Theme.font-sans;
     default-font-size: 13px;
 
     in property <[ConnectionItem]> shares;
@@ -138,23 +180,21 @@ export component TrayFlyout inherits Window {
             spacing: 10px;
             alignment: space-between;
             vertical-stretch: 0;
-            Rectangle {
-                width: lockup.width;
-                lockup := Lockup { mark: 18px; wordmark-size: 11px; tracking: 2.2px; gap: 8px; y: (parent.height - self.height) / 2; }
-            }
+            if !Theme.rtl : FlyoutLockup { }
             VerticalLayout {
                 spacing: 4px;
                 alignment: center;
                 for line in status-lines : HorizontalLayout {
-                    alignment: end;
-                    if line.tone != "error" : StatusText { text: line.short; color: Tone.color(line.tone); horizontal-alignment: right; overflow: elide; }
-                    if line.tone == "error" : Text { text: line.short; font-size: 11.5px; color: Theme.error; horizontal-alignment: right; overflow: elide; vertical-alignment: center; }
+                    alignment: Theme.at-end;
+                    if line.tone != "error" : StatusText { text: line.short; color: Tone.color(line.tone); horizontal-alignment: Theme.text-end; overflow: elide; }
+                    if line.tone == "error" : Text { text: line.short; font-size: 11.5px; color: Theme.error; horizontal-alignment: Theme.text-end; overflow: elide; vertical-alignment: center; }
                 }
             }
+            if Theme.rtl : FlyoutLockup { }
         }
         Rectangle { height: 1px; background: Theme.border-divider; }
 
-        if uses.length > 0 : FlyoutSection { text: "CONNECTIONS"; }
+        if uses.length > 0 : FlyoutSection { text: @tr("CONNECTIONS"); }
         for item in uses : FlyoutRow {
             item: item;
             toggle(v) => { root.toggle(item.id, "use", v); }
@@ -164,7 +204,7 @@ export component TrayFlyout inherits Window {
             padding-top: 8px;
             Rectangle { height: 1px; background: Theme.border-divider; }
         }
-        if shares.length > 0 : FlyoutSection { text: "MY SHARES"; }
+        if shares.length > 0 : FlyoutSection { text: @tr("MY SHARES"); }
         for item in shares : FlyoutRow {
             item: item;
             toggle(v) => { root.toggle(item.id, "share", v); }
@@ -175,7 +215,7 @@ export component TrayFlyout inherits Window {
             padding-right: 14px;
             padding-top: 12px;
             padding-bottom: 8px;
-            BodySmText { text: "Nothing here yet."; }
+            BodySmText { text: @tr("Nothing here yet."); }
         }
         VerticalLayout {
             padding-top: 4px;
@@ -184,9 +224,9 @@ export component TrayFlyout inherits Window {
         VerticalLayout {
             padding-top: 5px;
             padding-bottom: 6px;
-            FlyoutAction { plus: true; label: "Create a link to share…"; clicked => { root.share-new(); } }
-            FlyoutAction { plus: true; label: "Connect via a link…"; clicked => { root.connect-new(); } }
-            FlyoutAction { external: true; label: "Open Spora"; clicked => { root.open-main(); } }
+            FlyoutAction { plus: true; label: @tr("Create a link to share…"); clicked => { root.share-new(); } }
+            FlyoutAction { plus: true; label: @tr("Connect via a link…"); clicked => { root.connect-new(); } }
+            FlyoutAction { external: true; label: @tr("Open Spora"); clicked => { root.open-main(); } }
         }
     }
     // Hairline outline (no window frame).

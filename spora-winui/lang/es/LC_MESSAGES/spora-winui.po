@@ -1,0 +1,700 @@
+# Spanish texts of the Spora Windows UI (AGENTS.md, "Translations").
+# Neutral Spanish, tú; labels in capitals keep their accents.
+msgid ""
+msgstr ""
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. The window's controls: use Windows' own words.
+msgid "Minimize"
+msgstr "Minimizar"
+
+msgid "Restore"
+msgstr "Restaurar"
+
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Copy link"
+msgstr "Copiar enlace"
+
+msgid "Nothing here yet."
+msgstr "Aún no hay nada aquí."
+
+msgid "MY SHARES"
+msgstr "MIS ENLACES"
+
+msgid "CONNECTIONS"
+msgstr "CONEXIONES"
+
+msgid "Share your internet"
+msgstr "Comparte tu internet"
+
+msgid "Connect via friend"
+msgstr "Conéctate a través de un amigo"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "MAKE A NEW LINK →"
+msgstr "CREAR UN ENLACE NUEVO →"
+
+msgid "RETRY →"
+msgstr "REINTENTAR →"
+
+msgid "Create a link to share…"
+msgstr "Crear un enlace para compartir…"
+
+msgid "Connect via a link…"
+msgstr "Conectar con un enlace…"
+
+msgid "Open Spora"
+msgstr "Abrir Spora"
+
+#. Takes the error banner away.
+msgid "DISMISS"
+msgstr "CERRAR"
+
+msgid "CANCEL"
+msgstr "CANCELAR"
+
+msgid "DONE"
+msgstr "LISTO"
+
+msgid "DELETE SHARE"
+msgstr "ELIMINAR ENLACE"
+
+msgid "DELETE CONNECTION"
+msgstr "ELIMINAR CONEXIÓN"
+
+msgid "RENAME"
+msgstr "CAMBIAR NOMBRE"
+
+msgid "To delete, stop sharing first."
+msgstr "Primero deja de compartir."
+
+msgid "To delete, disconnect first."
+msgstr "Primero desconéctate."
+
+msgid "↑ SHARING"
+msgstr "↑ COMPARTIENDO"
+
+msgid "↑ STARTING…"
+msgstr "↑ INICIANDO…"
+
+msgid "INACTIVE"
+msgstr "INACTIVO"
+
+msgid "↓ CONNECTED"
+msgstr "↓ CONECTADO"
+
+#. {} is the connection's name, in capitals where the language has them.
+msgid "↓ CONNECTING VIA «{}»…"
+msgstr "↓ CONECTANDO VÍA «{}»…"
+
+#. Beside a switch that is on, and a notification's title.
+msgid "Sharing"
+msgstr "Compartiendo"
+
+msgid "Starting…"
+msgstr "Iniciando…"
+
+msgid "Not sharing"
+msgstr "Sin compartir"
+
+#. Beside a switch that is on, and a notification's title.
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Connecting…"
+msgstr "Conectando…"
+
+msgid "Disconnected"
+msgstr "Desconectado"
+
+msgid "Your internet is available at this link."
+msgstr "Tu internet está disponible a través de este enlace."
+
+msgid "Setting up the link. Turn off to cancel."
+msgstr "Preparando el enlace. Desactiva para cancelar."
+
+msgid "Make a new link and send it again."
+msgstr "Crea un enlace nuevo y vuelve a enviarlo."
+
+msgid "Turn on to try again."
+msgstr "Activa para volver a intentarlo."
+
+msgid "Turn on to make your internet available at this link."
+msgstr "Activa para que tu internet esté disponible a través de este enlace."
+
+msgid "All this PC's traffic goes through «{}»."
+msgstr "Todo el tráfico de este PC pasa por «{}»."
+
+msgid "Reaching «{}». Turn off to cancel."
+msgstr "Contactando con «{}». Desactiva para cancelar."
+
+msgid "Turn on to route this PC's traffic through «{}»."
+msgstr "Activa para que el tráfico de este PC pase por «{}»."
+
+msgid "MY SHARES / {}"
+msgstr "MIS ENLACES / {}"
+
+msgid "CONNECTIONS / {}"
+msgstr "CONEXIONES / {}"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "LINK"
+msgstr "ENLACE"
+
+msgid "CREATED"
+msgstr "CREADO"
+
+msgid "LAST ACTIVITY"
+msgstr "ÚLTIMA ACTIVIDAD"
+
+msgid "Your connections will appear here"
+msgstr "Tus conexiones aparecerán aquí"
+
+msgid "Share your internet or connect via a friend — links travel by messenger."
+msgstr "Comparte tu internet o conéctate a través de un amigo: los enlaces se envían por mensajería."
+
+msgid "CREATE A LINK"
+msgstr "CREAR UN ENLACE"
+
+msgid "Send a link to someone you trust."
+msgstr "Envía un enlace a alguien de confianza."
+
+msgid "HAVE A LINK?"
+msgstr "¿TIENES UN ENLACE?"
+
+msgid "Paste the link a friend sent you."
+msgstr "Pega el enlace que te enviaron."
+
+msgid "NEW SHARE"
+msgstr "NUEVO ENLACE"
+
+msgid "↑ CREATING LINK…"
+msgstr "↑ CREANDO ENLACE…"
+
+msgid "One second…"
+msgstr "Un segundo…"
+
+msgid "The link will appear here — just copy and send it."
+msgstr "El enlace aparecerá aquí. Solo tienes que copiarlo y enviarlo."
+
+msgid "NEW SHARE — LINK READY"
+msgstr "NUEVO ENLACE: LISTO"
+
+msgid "Link"
+msgstr "Enlace"
+
+msgid "COPY LINK"
+msgstr "COPIAR ENLACE"
+
+msgid "Send it in a messenger to someone you trust."
+msgstr "Envíalo por mensajería a alguien de confianza."
+
+msgid "NAME"
+msgstr "NOMBRE"
+
+#. An example name.
+msgid "Mom's phone"
+msgstr "Teléfono de mamá"
+
+msgid "A name helps you tell who is using your internet."
+msgstr "El nombre te ayuda a saber quién usa tu internet."
+
+msgid "NEW CONNECTION"
+msgstr "NUEVA CONEXIÓN"
+
+msgid "CONNECTION LINK"
+msgstr "ENLACE DE CONEXIÓN"
+
+msgid "Connection link"
+msgstr "Enlace de conexión"
+
+msgid "NAME — OPTIONAL"
+msgstr "NOMBRE (OPCIONAL)"
+
+#. An example name.
+msgid "Dana's home"
+msgstr "Casa de Dana"
+
+msgid "A name helps you tell whose connection this is."
+msgstr "El nombre te ayuda a saber de quién es esta conexión."
+
+msgid "SAVE CONNECTION"
+msgstr "GUARDAR CONEXIÓN"
+
+msgid "Delete «{}»?"
+msgstr "¿Eliminar «{}»?"
+
+msgid "Anyone who has this link will no longer be able to use your internet through it."
+msgstr "Quienes tengan este enlace ya no podrán usar tu internet a través de él."
+
+msgid "It will be removed from this list. You can add it again from the link."
+msgstr "Se quitará de esta lista. Puedes volver a añadirla con el enlace."
+
+msgid "DELETE"
+msgstr "ELIMINAR"
+
+msgid "EDIT RELAY"
+msgstr "EDITAR REPETIDOR"
+
+msgid "ADD A RELAY"
+msgstr "AÑADIR UN REPETIDOR"
+
+msgid "RELAY ADDRESS"
+msgstr "DIRECCIÓN DEL REPETIDOR"
+
+msgid "Relay address"
+msgstr "Dirección del repetidor"
+
+msgid "host:port. For a relay on another protocol, put nz/ or tcptls/ in front."
+msgstr "host:puerto. Para un repetidor con otro protocolo, pon nz/ o tcptls/ delante."
+
+msgid "TOKEN — OPTIONAL"
+msgstr "TOKEN (OPCIONAL)"
+
+msgid "Token"
+msgstr "Token"
+
+#. In the token's field, which never shows the token it has.
+msgid "Set — type to replace it"
+msgstr "Guardado: escribe para cambiarlo"
+
+msgid "If the relay requires one"
+msgstr "Si el repetidor lo pide"
+
+msgid "It is sent to the relay and never goes into your links."
+msgstr "Se envía al repetidor y nunca forma parte de tus enlaces."
+
+msgid "KEEP THE TOKEN"
+msgstr "CONSERVAR EL TOKEN"
+
+msgid "REMOVE THE TOKEN"
+msgstr "QUITAR EL TOKEN"
+
+msgid "SAVE RELAY"
+msgstr "GUARDAR REPETIDOR"
+
+msgid "REMOVE RELAY"
+msgstr "QUITAR REPETIDOR"
+
+msgid "Remove «{}»?"
+msgstr "¿Quitar «{}»?"
+
+msgid "Links you have already made keep using it. New links won't."
+msgstr "Los enlaces que ya creaste seguirán usándolo. Los nuevos, no."
+
+msgid "REMOVE"
+msgstr "QUITAR"
+
+msgid "TELEMETRY REQUIRED"
+msgstr "TELEMETRÍA OBLIGATORIA"
+
+msgid "Telemetry stays on"
+msgstr "La telemetría sigue activada"
+
+msgid "KEEP ENABLED"
+msgstr "DEJARLA ACTIVADA"
+
+msgid "CONTACT SUPPORT"
+msgstr "ESCRIBIR A SOPORTE"
+
+msgid "Relays"
+msgstr "Repetidores"
+
+msgid "Updates"
+msgstr "Actualizaciones"
+
+msgid "TOKEN SET"
+msgstr "CON TOKEN"
+
+msgid "NO TOKEN"
+msgstr "SIN TOKEN"
+
+msgid "EDIT"
+msgstr "EDITAR"
+
+msgid "Remove relay {}"
+msgstr "Quitar el repetidor {}"
+
+msgid "Add a relay"
+msgstr "Añadir un repetidor"
+
+msgid "Every link needs at least one relay: it is how the people you share with first reach this PC. Once they are connected, Spora tries to switch to a direct path."
+msgstr "Cada enlace necesita al menos un repetidor: a través de él, las personas con las que compartes llegan a este PC por primera vez. Una vez conectadas, Spora intenta pasar a una ruta directa."
+
+msgid "Use Spora's relays"
+msgstr "Usar los repetidores de Spora"
+
+msgid "Spora runs them for free. What passes through them stays encrypted end to end; they see the addresses involved and how much data moves. To use them, this PC registers with Spora."
+msgstr "Spora los ofrece gratis. Lo que pasa por ellos sigue cifrado de extremo a extremo; ven las direcciones implicadas y cuántos datos se mueven. Para usarlos, este PC se registra en Spora."
+
+msgid "YOUR OWN RELAYS"
+msgstr "TUS REPETIDORES"
+
+msgid "Relays you run yourself, or someone you trust runs. They work alongside Spora's, or on their own."
+msgstr "Repetidores que mantienes tú o alguien de confianza. Funcionan junto con los de Spora o por su cuenta."
+
+msgid "With no relays, new links can't be made."
+msgstr "Sin repetidores no se pueden crear enlaces nuevos."
+
+msgid "Relays are part of each link. These settings apply to the links you make from now on; links you already have keep their relays."
+msgstr "Los repetidores forman parte de cada enlace. Estos ajustes se aplican a los enlaces que crees a partir de ahora; los que ya tienes conservan sus repetidores."
+
+msgid "SHOW IN FOLDER"
+msgstr "MOSTRAR EN LA CARPETA"
+
+msgid "Spora keeps a record of each connection, an app log and crash reports on this PC. With telemetry on, they are sent to us automatically. They contain network addresses: yours as the internet sees it, and those of the devices and servers Spora connects with. We also see the address each upload comes from."
+msgstr "Spora guarda en este PC un registro de cada conexión, un registro de la app e informes de fallos. Con la telemetría activada, se nos envían automáticamente. Contienen direcciones de red: la tuya, tal como la ve internet, y las de los dispositivos y servidores con los que se conecta Spora. También vemos la dirección desde la que llega cada envío."
+
+msgid "They show us where and how networks block Spora, and help us fix problems."
+msgstr "Nos muestran dónde y cómo las redes bloquean Spora, y nos ayudan a resolver problemas."
+
+msgid "With telemetry off, nothing is uploaded. Once it has been on, Spora still checks with us about once a day whether your account requires it, and if it does, turns it back on and tells you. Other Windows users on this PC have a setting of their own."
+msgstr "Con la telemetría desactivada, no se envía nada. Aun así, si ha estado activada alguna vez, Spora nos consulta más o menos una vez al día si tu cuenta la exige; si es así, vuelve a activarla y te avisa. Los demás usuarios de Windows de este PC tienen su propio ajuste."
+
+msgid "Send telemetry automatically"
+msgstr "Enviar telemetría automáticamente"
+
+msgid "DEVICE ID"
+msgstr "ID DEL DISPOSITIVO"
+
+msgid "Copy device ID"
+msgstr "Copiar ID del dispositivo"
+
+msgid "LAST UPLOAD"
+msgstr "ÚLTIMO ENVÍO"
+
+msgid "Mention the device ID when you contact support."
+msgstr "Indica el ID del dispositivo cuando escribas a soporte."
+
+msgid "DIAGNOSTIC REPORT"
+msgstr "INFORME DE DIAGNÓSTICO"
+
+msgid "The connection records, app log and crash reports of the last few days, in one file for you to send to support@spora.to. Saving it sends nothing."
+msgstr "Los registros de conexión, el registro de la app y los informes de fallos de los últimos días, en un solo archivo para que lo envíes a support@spora.to. Al guardarlo no se envía nada."
+
+msgid "SAVING…"
+msgstr "GUARDANDO…"
+
+msgid "SAVE REPORT →"
+msgstr "GUARDAR INFORME →"
+
+msgid "Spora checks with us twice a day whether a newer version is out, and tells you here and at the foot of the sidebar. The check carries no device ID: we see the address it comes from and this version's number, as with any request to us."
+msgstr "Spora nos consulta dos veces al día si hay una versión más reciente y te avisa aquí y al pie de la barra lateral. La consulta no lleva ningún ID del dispositivo: vemos la dirección desde la que llega y el número de esta versión, como en cualquier solicitud que recibimos."
+
+msgid "Spora doesn't install updates itself yet: download the new version and run it. Other Windows users on this PC have a setting of their own."
+msgstr "Spora aún no instala las actualizaciones por sí misma: descarga la versión nueva y ejecútala. Los demás usuarios de Windows de este PC tienen su propio ajuste."
+
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+#. {} is a version number.
+msgid "DOWNLOAD {} →"
+msgstr "DESCARGAR {} →"
+
+msgid "THIS VERSION"
+msgstr "ESTA VERSIÓN"
+
+msgid "NEWEST VERSION"
+msgstr "ÚLTIMA VERSIÓN"
+
+msgid "LAST CHECKED"
+msgstr "ÚLTIMA COMPROBACIÓN"
+
+msgid "SETTINGS / RELAYS"
+msgstr "AJUSTES / REPETIDORES"
+
+msgid "SETTINGS / TELEMETRY"
+msgstr "AJUSTES / TELEMETRÍA"
+
+msgid "SETTINGS / UPDATES"
+msgstr "AJUSTES / ACTUALIZACIONES"
+
+msgid "Telemetry"
+msgstr "Telemetría"
+
+#. The Windows service behind the window.
+msgid "Can't reach the Spora service yet. Retrying…"
+msgstr "Aún no se puede contactar con el servicio de Spora. Reintentando…"
+
+#. A day and a month's name: 21 November.
+msgid "{0} {1}"
+msgstr "{0} de {1}"
+
+#. A day, a month's name and a year: 21 November 2026.
+msgid "{0} {1} {2}"
+msgstr "{0} de {1} de {2}"
+
+#. Months, as they read inside a date.
+msgid "January"
+msgstr "enero"
+
+msgid "February"
+msgstr "febrero"
+
+msgid "March"
+msgstr "marzo"
+
+msgid "April"
+msgstr "abril"
+
+msgid "May"
+msgstr "mayo"
+
+msgid "June"
+msgstr "junio"
+
+msgid "July"
+msgstr "julio"
+
+msgid "August"
+msgstr "agosto"
+
+msgid "September"
+msgstr "septiembre"
+
+msgid "October"
+msgstr "octubre"
+
+msgid "November"
+msgstr "noviembre"
+
+msgid "December"
+msgstr "diciembre"
+
+#. {} is a time: 14:07.
+msgid "today, {}"
+msgstr "hoy, {}"
+
+msgid "yesterday, {}"
+msgstr "ayer, {}"
+
+#. A date and a time.
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
+#. {} is the connection's name.
+msgid "↓ CONNECTED — {}"
+msgstr "↓ CONECTADO: {}"
+
+msgid "↓ CONNECTING…"
+msgstr "↓ CONECTANDO…"
+
+#. Between names.
+msgid ", "
+msgstr ", "
+
+#. {} is one or two names, or how many shares there are.
+msgid "↑ SHARING — {}"
+msgstr "↑ COMPARTIENDO: {}"
+
+msgid "OFFLINE"
+msgstr "SIN CONEXIÓN"
+
+msgid "OPEN SETTINGS"
+msgstr "ABRIR AJUSTES"
+
+msgid "Couldn't start sharing."
+msgstr "No se pudo empezar a compartir."
+
+msgid "Sharing was interrupted."
+msgstr "Se dejó de compartir de forma inesperada."
+
+msgid "Sharing interrupted"
+msgstr "Se dejó de compartir"
+
+msgid "«{}» is no longer shared."
+msgstr "«{}» ya no se comparte."
+
+msgid "«{}» is now using your internet."
+msgstr "«{}» ya está usando tu internet."
+
+msgid "Couldn't start sharing"
+msgstr "No se pudo empezar a compartir"
+
+msgid "«{}»: this link no longer works. Make a new link and send it again."
+msgstr "«{}»: este enlace ya no funciona. Crea un enlace nuevo y vuelve a enviarlo."
+
+#. A share's name and the underlying (English) message.
+msgid "«{0}»: {1}"
+msgstr "«{0}»: {1}"
+
+msgid "The connection log couldn't be written: {}"
+msgstr "No se pudo escribir el registro de conexiones: {}"
+
+msgid "Couldn't connect."
+msgstr "No se pudo conectar."
+
+msgid "Connection lost."
+msgstr "Conexión perdida."
+
+msgid "Connection lost"
+msgstr "Conexión perdida"
+
+msgid "Couldn't stay connected via «{}»."
+msgstr "No se pudo mantener la conexión a través de «{}»."
+
+msgid "Your traffic goes through «{}»."
+msgstr "Tu tráfico pasa por «{}»."
+
+msgid "Couldn't connect"
+msgstr "No se pudo conectar"
+
+#. {} is the underlying (English) message.
+msgid "Couldn't create a link. {}"
+msgstr "No se pudo crear un enlace. {}"
+
+msgid "This link needs a newer version of Spora. Update the app and try again."
+msgstr "Este enlace necesita una versión más reciente de Spora. Actualiza la app e inténtalo de nuevo."
+
+msgid "«{}» needs a newer version of Spora. Update Spora and try again."
+msgstr "«{}» necesita una versión más reciente de Spora. Actualiza Spora e inténtalo de nuevo."
+
+msgid "The device that shares this connection has an older version of Spora. Ask whoever sent you the link to update Spora there."
+msgstr "El dispositivo que comparte esta conexión tiene una versión anterior de Spora. Pide a quien te envió el enlace que actualice Spora allí."
+
+msgid "«{}» is shared from an older version of Spora, which has to be updated there."
+msgstr "«{}» se comparte desde una versión anterior de Spora, que hay que actualizar allí."
+
+msgid "Couldn't connect via «{}»."
+msgstr "No se pudo conectar a través de «{}»."
+
+msgid "That doesn't look like a Spora link."
+msgstr "Esto no parece un enlace de Spora."
+
+#. This and the names below are only in screenshots (SPORA_UI_DEMO).
+msgid "Alesya's phone"
+msgstr "Teléfono de Lucía"
+
+msgid "Work laptop"
+msgstr "Portátil del trabajo"
+
+msgid "Old tablet"
+msgstr "Tableta vieja"
+
+msgid "Flat in Berlin"
+msgstr "Piso de Berlín"
+
+msgid "Couldn't connect. Ask your friend for a new link."
+msgstr "No se pudo conectar. Pide un enlace nuevo a quien te lo envió."
+
+msgid "Can't reach the Spora service. Retrying…"
+msgstr "No se puede contactar con el servicio de Spora. Reintentando…"
+
+msgid "This link no longer works: Spora's data for this Windows user was reset."
+msgstr "Este enlace ya no funciona: se restablecieron los datos de Spora de este usuario de Windows."
+
+msgid "There are no relays to make a link with. Turn on Spora's relays or add your own in settings."
+msgstr "No hay repetidores con los que crear un enlace. Activa los de Spora o añade los tuyos en Ajustes."
+
+msgid "Couldn't get relays from Spora. Check your internet connection and try again."
+msgstr "No se pudieron obtener los repetidores de Spora. Revisa tu conexión a internet e inténtalo de nuevo."
+
+msgid "Spora has no relays for you right now. Try again later, or add your own in settings."
+msgstr "Spora no tiene repetidores para ti ahora mismo. Inténtalo más tarde o añade los tuyos en Ajustes."
+
+msgid "Couldn't create a link: the Spora service can't open its data right now. Try again in a minute."
+msgstr "No se pudo crear un enlace: el servicio de Spora no puede abrir sus datos ahora mismo. Inténtalo de nuevo en un minuto."
+
+msgid "Enter it as host:port, for example relay.example.org:443."
+msgstr "Escríbela como host:puerto, por ejemplo relay.example.org:443."
+
+msgid "Unknown protocol. Use nz/ or tcptls/, or nothing for the default."
+msgstr "Protocolo desconocido. Usa nz/ o tcptls/, o nada para el predeterminado."
+
+msgid "Put an IPv6 address in brackets: [2001:db8::1]:443."
+msgstr "Pon las direcciones IPv6 entre corchetes: [2001:db8::1]:443."
+
+msgid "The port must be a number from 1 to 65535."
+msgstr "El puerto debe ser un número del 1 al 65535."
+
+msgid "This relay is already on the list."
+msgstr "Este repetidor ya está en la lista."
+
+msgid "This relay was removed in the meantime."
+msgstr "Este repetidor se quitó mientras tanto."
+
+msgid "Checking…"
+msgstr "Comprobando…"
+
+msgid "Spora's relays aren't available right now. Spora will keep trying."
+msgstr "Los repetidores de Spora no están disponibles ahora mismo. Se seguirá intentando."
+
+#. Spora's relays.
+msgid "Ready."
+msgstr "Todo listo."
+
+msgid "Couldn't reach Spora. Spora will keep trying."
+msgstr "No se pudo contactar con Spora. Se seguirá intentando."
+
+msgid "Spora's relays aren't available to this PC right now."
+msgstr "Los repetidores de Spora no están disponibles para este PC ahora mismo."
+
+msgid "Telemetry isn't available right now. Spora will keep trying; a diagnostic report still works."
+msgstr "La telemetría no está disponible ahora mismo. Se seguirá intentando; aún puedes guardar un informe de diagnóstico."
+
+msgid "Couldn't change the setting. Try again."
+msgstr "No se pudo cambiar el ajuste. Inténtalo de nuevo."
+
+msgid "The last upload didn't go through. Spora will try again."
+msgstr "El último envío no se completó. Spora volverá a intentarlo."
+
+#. There was no upload yet.
+msgid "Not yet"
+msgstr "Aún no hay"
+
+#. {} is a version number.
+msgid "Spora {} is out. Download it and run the installer: your links and settings stay as they are."
+msgstr "Ya está disponible Spora {}. Descárgala y ejecuta el instalador: tus enlaces y ajustes se quedan como están."
+
+msgid "Couldn't reach Spora to check. Spora will try again."
+msgstr "No se pudo contactar con Spora para comprobarlo. Se volverá a intentar."
+
+msgid "The last check didn't go through. Spora will try again."
+msgstr "La última comprobación no se completó. Spora volverá a intentarlo."
+
+msgid "Spora is up to date."
+msgstr "Spora está actualizada."
+
+#. {} is a version number.
+msgid "Update to {}"
+msgstr "Actualizar a {}"
+
+#. Agreed wording: the same in every Spora app.
+msgid "Your account requires that telemetry is enabled (most likely because you've signed up to a promotion). You can keep it enabled, sign in to a different account, or contact support."
+msgstr "Tu cuenta exige que la telemetría esté activada (lo más probable es que sea porque te apuntaste a una promoción). Puedes dejarla activada, iniciar sesión con otra cuenta o escribir a soporte."
+
+msgid "Couldn't save the relay. {}"
+msgstr "No se pudo guardar el repetidor. {}"
+
+msgid "Couldn't save the report. {}"
+msgstr "No se pudo guardar el informe. {}"
+
+#. {0} is a file, {1} an email address.
+msgid "Saved as {0}. Send it to {1} with a few words about what went wrong."
+msgstr "Guardado como {0}. Envíalo a {1} con unas palabras sobre lo que falló."
+
+msgid "Spora is in use by another Windows user on this PC. It is available again once they quit Spora or sign out."
+msgstr "Otro usuario de Windows está usando Spora en este PC. Volverá a estar disponible cuando salga de Spora o cierre sesión."
+
+msgid "Spora could not tell which Windows user is asking."
+msgstr "Spora no pudo determinar qué usuario de Windows hace la solicitud."
+
+msgid "Quit Spora"
+msgstr "Salir de Spora"
+
+#. The name a new share or connection gets: Connection 1.
+msgid "Connection {}"
+msgstr "Conexión {}"

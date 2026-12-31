@@ -135,7 +135,10 @@ impl Tray {
             }
             Err(e) => log::warn!("tray: {e}"),
         }
-        if let Err(e) = self.icon.set_tooltip(Some(imp::clip_tooltip(tooltip))) {
+        if let Err(e) = self
+            .icon
+            .set_tooltip(Some(imp::clip_tooltip(&crate::i18n::native(tooltip))))
+        {
             log::warn!("tray: could not update the tooltip: {e}");
         }
     }
@@ -292,6 +295,7 @@ mod render {
 mod imp {
     use super::render::render_icon;
     use super::{TrayEvent, TrayState};
+    use crate::i18n::{native, tr};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
     use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
@@ -406,10 +410,20 @@ mod imp {
 
     /// The right-click menu (canvas 1e), top to bottom.
     pub fn build_menu() -> Result<Menu, String> {
-        let open = MenuItem::with_id(ID_OPEN, "Open Spora", true, None);
-        let share = MenuItem::with_id(ID_NEW_SHARE, "Create a link to share…", true, None);
-        let connect = MenuItem::with_id(ID_NEW_CONNECT, "Connect via a link…", true, None);
-        let quit = MenuItem::with_id(ID_QUIT, "Quit Spora", true, None);
+        let open = MenuItem::with_id(ID_OPEN, native(tr("Open Spora")), true, None);
+        let share = MenuItem::with_id(
+            ID_NEW_SHARE,
+            native(tr("Create a link to share…")),
+            true,
+            None,
+        );
+        let connect = MenuItem::with_id(
+            ID_NEW_CONNECT,
+            native(tr("Connect via a link…")),
+            true,
+            None,
+        );
+        let quit = MenuItem::with_id(ID_QUIT, native(tr("Quit Spora")), true, None);
         Menu::with_items(&[
             &open,
             &PredefinedMenuItem::separator(),

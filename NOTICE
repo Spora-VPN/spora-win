@@ -26,5 +26,9 @@ Bundled third-party components
   license as licenses\wintun-LICENSE.txt.
 - IBM Plex Sans and IBM Plex Mono, by IBM Corp., under the SIL Open Font
   License 1.1 (spora-winui/ui/fonts/OFL.txt), compiled into spora-winui.exe.
+- Spora Sans Arabic, made from IBM Plex Sans Arabic 1.005 by IBM Corp. with
+  tools/fonts/arabic.py (renamed, its character map and mark positions
+  changed, its outlines not), under the same license, compiled into
+  spora-winui.exe.
 - Slint, by SixtyFPS GmbH, used under its GPL-3.0 option, and the other Rust
   crates listed in Cargo.lock, each under its own license.

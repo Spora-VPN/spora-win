@@ -418,6 +418,7 @@ function Find-TrayIcon {
     $all = [System.Windows.Automation.TreeScope]::Descendants
     $any = [System.Windows.Automation.Condition]::TrueCondition
     $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')
+    # \W: in Arabic the tooltip starts with a direction mark.
     # The taskbar's UIA tree is rebuilt whenever a window comes or goes (the
     # flyout hiding, for one), and the overflow popup fills in lazily after
     # it opens, so both are polled rather than read once.
@@ -427,14 +428,14 @@ function Find-TrayIcon {
         $chevron = $null
         if ($tray) {
             foreach ($e in $tray.FindAll($all, $any)) {
-                if ($e.Current.Name -like 'Spora Spora*') { return $e }
+                if ($e.Current.Name -match '^Spora \W?Spora') { return $e }
                 # "Show Hidden Icons" (closed) / "Show Hidden Icons`nHide" (open)
                 if ($e.Current.Name -like 'Show Hidden Icons*') { $chevron = $e }
             }
         }
         foreach ($w in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $any)) {
             if ($w.Current.ClassName -ne 'TopLevelWindowForOverflowXamlIsland') { continue }
-            foreach ($e in $w.FindAll($all, $any)) { if ($e.Current.Name -like 'Spora Spora*') { return $e } }
+            foreach ($e in $w.FindAll($all, $any)) { if ($e.Current.Name -match '^Spora \W?Spora') { return $e } }
         }
         if ($i -ge 1 -and -not $opened -and $chevron -and $chevron.Current.Name -notlike '*Hide*') {
             $chevron.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()

@@ -6459,7 +6459,7 @@ dependencies = [
 
 [[package]]
 name = "spora-wincore"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "env_logger",
@@ -6486,11 +6486,11 @@ dependencies = [
 
 [[package]]
 name = "spora-winlog"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "spora-winui"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -6501,6 +6501,7 @@ dependencies = [
  "log",
  "prost",
  "resvg",
+ "rspolib",
  "serde",
  "serde_json",
  "slint",
